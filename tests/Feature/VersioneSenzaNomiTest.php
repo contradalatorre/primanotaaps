@@ -45,7 +45,7 @@ class VersioneSenzaNomiTest extends TestCase
         $cassa = Conto::factory()->create(['nome' => 'Cassa contanti', 'aperto_il' => '2026-01-01', 'saldo_iniziale' => 0]);
         $m = Movimento::factory()->create(['conto_id' => $cassa->id, 'verso' => 'uscita', 'importo' => 5000, 'data' => '2026-06-02', 'inserito_da' => $this->tesoriere->id, 'stato' => 'confermato',
             'descrizione' => 'Rimborso benzina a '.self::NOME, 'tipo_controparte' => 'socio']);
-        $m->giustificativi()->create(['riferimento' => 'Ricevuta di '.self::NOME]);
+        $m->giustificativi()->create(['riferimento' => 'Ricevuta Carla Neri']); // una persona che non è nel dizionario e senza formula: il mascheratore non la vede
         $m->note()->create(['user_id' => $this->tesoriere->id, 'testo' => 'Chiedere conferma a '.self::NOME, 'dubbio' => false]);
         Imputazione::create([
             'movimento_id' => $m->id, 'importo' => 5000, 'area' => 'A', 'tipologia_id' => Tipologia::where('nome', 'Acquisti per la somministrazione')->firstOrFail()->id,
@@ -69,11 +69,12 @@ class VersioneSenzaNomiTest extends TestCase
     {
         yield 'un Lettore esterno' => ['esterno'];
         yield 'un Lettore interno' => ['interno'];
+        yield 'un esterno con il ruolo Tesoriere' => ['esterno_tesoriere']; // i permessi di scrittura non valgono per un esterno
     }
 
     private function lettore(string $quale): User
     {
-        return $this->utenteCon('Lettore esterno', [], ['esterno' => $quale === 'esterno']);
+        return $this->utenteCon($quale === 'esterno_tesoriere' ? 'Tesoriere' : 'Lettore esterno', [], ['esterno' => $quale !== 'interno']);
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('lettori')]
@@ -88,9 +89,10 @@ class VersioneSenzaNomiTest extends TestCase
 
                 $this->assertStringNotContainsString('Bianchi', $r->getContent(), "$tipo$richiesta");
                 $this->assertStringNotContainsString('benzina', $r->getContent());
+                $this->assertStringNotContainsString('Neri', $r->getContent());
                 $this->assertNotContains('Descrizione', $righe[0]);
                 $this->assertNotContains('Note', $righe[0]);
-                $this->assertSame(['Socio', 'Ricevuta di [nome]'], [$righe[1][array_search('Socio o terzo', $righe[0])], $righe[1][array_search('Giustificativi', $righe[0])]]); // il tipo al posto della persona; il testo libero mascherato
+                $this->assertSame(['Socio', '1'], [$righe[1][array_search('Socio o terzo', $righe[0])], $righe[1][array_search('Giustificativi', $righe[0])]]); // il tipo al posto della persona; dei giustificativi solo il numero
             }
         }
         $this->assertSame(6, RegistroAccesso::where('user_id', $lettore->id)->where('evento', 'like', 'esportazione_%_csv_2026_senza_nomi')->count());
@@ -106,6 +108,7 @@ class VersioneSenzaNomiTest extends TestCase
         $this->assertNotContains('Descrizione', $fogli['Dettaglio'][0]);
         $this->assertStringNotContainsString('Bianchi', json_encode($fogli)); // né nel Dettaglio né altrove nel file
         $this->assertStringNotContainsString('benzina', json_encode($fogli));
+        $this->assertStringNotContainsString('Neri', json_encode($fogli));
     }
 
     public function test_chi_scrive_riceve_di_serie_la_versione_con_i_nomi_e_gli_amministratori_lo_sanno(): void
@@ -153,6 +156,11 @@ class VersioneSenzaNomiTest extends TestCase
 
         $this->assertStringNotContainsString('Bianchi', json_encode($modelloD['Modello D'], JSON_UNESCAPED_UNICODE));
         $this->assertSame(['Rendiconto'], array_keys($rendiconto));
+        foreach ([$modelloD, $rendiconto] as $fogli) { // nessuna colonna di controparte o di descrizione, tranne nel foglio Dettaglio
+            foreach (array_diff_key($fogli, ['Dettaglio' => 1]) as $nome => $righe) {
+                $this->assertSame([], array_intersect(['Socio o terzo', 'Controparte', 'Descrizione', 'Note'], array_merge(...array_map('array_values', $righe))), $nome);
+            }
+        }
         $this->assertStringNotContainsString('Bianchi', json_encode($rendiconto, JSON_UNESCAPED_UNICODE));
     }
 

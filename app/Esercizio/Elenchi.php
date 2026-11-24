@@ -2,7 +2,6 @@
 
 namespace App\Esercizio;
 
-use App\Mascheratore;
 use App\Models\Movimento;
 use App\Models\Nota;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -16,7 +15,7 @@ use Illuminate\Database\Eloquent\Collection as EloquentCollection;
  * eliminate e quelle oscurate non escono né nel testo né nel numero; un dubbio oscurato però resta un dubbio aperto (come per `Movimento::inDubbio`).
  * Niente autori né chi ha classificato o confermato: nessun nome di persona viene dall'app.
  * La descrizione del movimento è quella dell'estratto e può nominare una persona: la versione senza nomi (#27, #65; predefinita per chi non scrive, vedi `User::scrive`)
- * la toglie del tutto, con le note, e lascia il tipo della controparte («Socio», «Terzo»); i riferimenti dei giustificativi, testo libero, passano dal mascheratore.
+ * la toglie del tutto, con le note, e lascia il tipo della controparte («Socio», «Terzo»); dei giustificativi, il cui riferimento è testo libero, resta solo il numero.
  */
 final class Elenchi
 {
@@ -28,20 +27,19 @@ final class Elenchi
     public static function imputazioni(int $anno, bool $proposte, bool $conNote, bool $senzaNomi = false): array
     {
         $conNote = $conNote && ! $senzaNomi;
-        $giustificativi = self::giustificativi($senzaNomi);
         $righe = Prospetto::imputazioni($anno, $proposte);
         $note = self::note($righe->map(fn (array $r) => $r['imputazione']->movimento), $conNote);
 
         return [
             'colonne' => ['Data', 'Conto', 'Entrata/uscita', 'Importo (€)', 'Area', 'Attività', 'Iniziativa', 'Tipologia', 'Voce Modello D', 'Stato', ...($senzaNomi ? [] : ['Descrizione']), 'Giustificativi', 'Id movimento', 'Socio o terzo', ...($conNote ? self::NOTE : [])],
-            'righe' => $righe->map(function (array $r) use ($note, $conNote, $senzaNomi, $giustificativi) {
+            'righe' => $righe->map(function (array $r) use ($note, $conNote, $senzaNomi) {
                 $i = $r['imputazione'];
                 $m = $i->movimento;
 
                 return [
                     $m->data->format('d/m/Y'), $m->conto->nome, $r['lato'] === 'uscite' ? 'Uscita' : 'Entrata', self::firmato($r['lato'], $i->importo),
                     $i->area->value, $i->attivita?->nome, $i->iniziativa?->nome, $i->tipologia?->nome, $r['voce'], self::STATI[$m->stato] ?? $m->stato,
-                    ...($senzaNomi ? [] : [$m->descrizione]), $giustificativi($m), $m->id, Movimento::TIPI_CONTROPARTE[$m->tipo_controparte] ?? null, ...($conNote ? $note[$m->id] : []),
+                    ...($senzaNomi ? [] : [$m->descrizione]), self::giustificativi($m, $senzaNomi), $m->id, Movimento::TIPI_CONTROPARTE[$m->tipo_controparte] ?? null, ...($conNote ? $note[$m->id] : []),
                 ];
             })->all(),
         ];
@@ -51,7 +49,6 @@ final class Elenchi
     public static function movimenti(int $anno, bool $conNote, bool $senzaNomi = false): array
     {
         $conNote = $conNote && ! $senzaNomi;
-        $giustificativi = self::giustificativi($senzaNomi);
         $movimenti = Movimento::with('conto', 'giustificativi')->whereBetween('data', ["$anno-01-01", "$anno-12-31"])->orderBy('data')->orderBy('id')->get();
         $note = self::note($movimenti, $conNote);
         $giroconti = Movimento::inGiroconto()->whereIn('movimenti.id', $movimenti->modelKeys())->pluck('movimenti.id')->flip();
@@ -61,7 +58,7 @@ final class Elenchi
             'righe' => $movimenti->map(fn (Movimento $m) => [
                 $m->data->format('d/m/Y'), $m->conto->nome, $m->verso === 'uscita' ? 'Uscita' : 'Entrata', self::firmato($m->verso === 'uscita' ? 'uscite' : 'entrate', $m->importo),
                 self::STATI[$m->stato] ?? $m->stato, $giroconti->has($m->id) ? 'sì' : 'no',
-                ...($senzaNomi ? [] : [$m->descrizione]), $giustificativi($m), $m->id, Movimento::TIPI_CONTROPARTE[$m->tipo_controparte] ?? null, ...($conNote ? $note[$m->id] : []),
+                ...($senzaNomi ? [] : [$m->descrizione]), self::giustificativi($m, $senzaNomi), $m->id, Movimento::TIPI_CONTROPARTE[$m->tipo_controparte] ?? null, ...($conNote ? $note[$m->id] : []),
             ])->all(),
         ];
     }
@@ -85,12 +82,10 @@ final class Elenchi
         return (string) stream_get_contents($csv);
     }
 
-    /** I riferimenti dei giustificativi di un movimento («Fattura 12 del 3/5/2026»): testo libero, nella versione senza nomi passa dal mascheratore. */
-    private static function giustificativi(bool $senzaNomi): \Closure
+    /** I riferimenti dei giustificativi («Fattura 12 del 3/5/2026»); nella versione senza nomi solo quanti sono: il riferimento è testo libero e può nominare una persona. */
+    private static function giustificativi(Movimento $m, bool $senzaNomi): string|int
     {
-        $mascheratore = $senzaNomi ? Mascheratore::degliUtenti() : null;
-
-        return fn (Movimento $m) => ($testo = $m->giustificativi->pluck('riferimento')->join('; ')) && $mascheratore ? $mascheratore->maschera($testo) : $testo;
+        return $senzaNomi ? $m->giustificativi->count() : $m->giustificativi->pluck('riferimento')->join('; ');
     }
 
     private static function firmato(string $lato, int $importo): Importo
