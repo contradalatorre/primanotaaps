@@ -302,8 +302,8 @@ class DepositoRuntsTest extends TestCase
     {
         $pdf = Pdf::crea('Fiera & C. · 2026', ['Assoc'], [], 'p');
 
-        $this->assertSame(1, preg_match('/\/Title <([0-9A-F]+)>/i', $pdf, $m), 'Il titolo sta nei metadati come stringa esadecimale UTF-16');
-        $this->assertSame('Fiera & C. · 2026', mb_convert_encoding(hex2bin($m[1]), 'UTF-8', 'UTF-16'));
+        $this->assertSame(1, preg_match('/\/Title \((.*?)\)\s*\/CreationDate/s', $pdf, $m), 'Il titolo sta nei metadati come stringa UTF-16');
+        $this->assertSame('Fiera & C. · 2026', mb_convert_encoding($m[1], 'UTF-8', 'UTF-16'));
     }
 
     public function test_il_nome_di_un_iniziativa_con_un_link_non_porta_un_uri_nel_pdf_scaricato(): void

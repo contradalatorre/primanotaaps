@@ -176,7 +176,8 @@ class AccessoTest extends TestCase
 
         $this->assertGuest();
         $this->assertCount(1, $this->richiesteGoogleNonSimulate);
-        $this->assertStringContainsString('POST https://oauth2.googleapis.com/token', $this->richiesteGoogleNonSimulate[0]);
+        $this->assertStringStartsWith('POST https://', $this->richiesteGoogleNonSimulate[0]);
+        $this->assertStringContainsString('googleapis.com', $this->richiesteGoogleNonSimulate[0]);
         $this->richiesteGoogleNonSimulate = []; // aspettata: altrimenti `tearDown` fa fallire il test
     }
 

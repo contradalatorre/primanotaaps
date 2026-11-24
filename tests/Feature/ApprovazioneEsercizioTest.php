@@ -570,7 +570,9 @@ class ApprovazioneEsercizioTest extends TestCase
         foreach ($pagine as $pagina) {
             $this->come($this->tesoriere)->get($pagina)->assertOk()->assertDontSeeText('è già approvato');
         }
+        $movimento->forceFill(['stato' => 'confermato'])->save(); // un proposto non quadra con la cassa e non si approva (#91)
         $this->approva()->assertRedirect();
+        $movimento->forceFill(['stato' => 'proposto'])->save(); // com'era: la modifica è dell'autore di un movimento non ancora confermato
         foreach ($pagine as $pagina) {
             $this->come($this->tesoriere)->get($pagina)->assertOk()->assertSeeText('L’esercizio 2026 è già approvato: la modifica è ammessa');
         }
@@ -578,7 +580,8 @@ class ApprovazioneEsercizioTest extends TestCase
 
     public function test_un_esercizio_depositato_non_ammette_l_eliminazione_di_un_movimento(): void
     {
-        $manuale = Movimento::factory()->create(['conto_id' => $this->cassa->id, 'verso' => 'uscita', 'importo' => 500, 'data' => '2026-03-01', 'manuale' => true, 'inserito_da' => $this->tesoriere->id, 'stato' => 'confermato']);
+        $manuale = $this->imputa('uscita', 500, '2026-03-01', 'Utenze', 'E')->movimento; // con l'imputazione: la cassa e il Modello D tornano e l'esercizio si approva (#91)
+        $manuale->forceFill(['manuale' => true])->save();
         $this->approva()->assertSessionHasNoErrors();
 
         $this->come($this->tesoriere)->post("/movimenti/{$manuale->id}/eliminazione", ['motivazione' => 'Doppione'])->assertRedirect()->assertSessionHasNoErrors();

@@ -5,9 +5,12 @@ namespace Tests;
 use App\Models\Assegnazione;
 use App\Models\Ruolo;
 use App\Models\User;
+use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Promise\Create;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Http;
+use Psr\Http\Message\RequestInterface;
 
 abstract class TestCase extends BaseTestCase
 {
@@ -32,7 +35,8 @@ abstract class TestCase extends BaseTestCase
         config(['services.google.guzzle' => ['handler' => function (RequestInterface $richiesta) {
             $this->richiesteGoogleNonSimulate[] = $richiesta->getMethod().' '.$richiesta->getUri();
 
-            throw new RuntimeException('Richiesta a Google non simulata: nei test usa Socialite::fake.');
+            // Una promessa respinta, non un'eccezione lanciata dall'handler: Guzzle la rilancia lui, senza lasciare in giro i suoi gestori d'errore.
+            return Create::rejectionFor(new ConnectException('Richiesta a Google non simulata: nei test usa Socialite::fake.', $richiesta));
         }]]);
     }
 
