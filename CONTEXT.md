@@ -241,7 +241,7 @@ La persona che risponde della tesoreria in un dato momento, una sola alla volta;
 _Avoid_: tesoriere attivo, tesoriere principale
 
 **Passaggio di consegne**:
-Il trasferimento della tesoreria dal tesoriere in carica al successivo, avviato da un Amministratore, firmato dall'uscente alla consegna e dal nuovo alla presa in carico, e fissato in un'istantanea alla data della consegna.
+Il trasferimento della tesoreria dal tesoriere in carica al successivo, avviato da un Amministratore, firmato dall'uscente alla consegna e dal nuovo alla presa in carico, e fissato in un'istantanea alla presa in carico.
 _Avoid_: cambio tesoriere, handover, consegna
 
 **Riserva**:

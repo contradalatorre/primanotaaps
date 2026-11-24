@@ -70,6 +70,18 @@ class TesoriereInCaricaTest extends TestCase
         $this->assertSame('Generato il 20/12/2026 09:30 · Esercizio 2026 · versione 1 (provvisoria)', Tabelle::piede(2026, $ora, 1, false)); // senza tesoriere in carica non si inventa un nome
     }
 
+    public function test_chi_ha_predisposto_un_prospetto_e_chi_era_in_carica_alla_sua_data(): void
+    {
+        $mario = $this->utenteCon('Tesoriere', utente: ['name' => 'Mario Blu']);
+        $nora = $this->utenteCon('Tesoriere', utente: ['name' => 'Nora Rossi']);
+        TesoriereInCarica::create(['user_id' => $mario->id, 'dal' => '2027-01-10', 'iniziale' => 1]);
+        TesoriereInCarica::create(['user_id' => $nora->id, 'dal' => '2027-06-01']);
+
+        $this->assertNull(TesoriereInCarica::il(now()->setDate(2027, 1, 9)));
+        $this->assertSame('Mario Blu', TesoriereInCarica::il(now()->setDate(2027, 5, 31))->utente->name);
+        $this->assertSame('Nora Rossi', TesoriereInCarica::il(now()->setDate(2027, 6, 1))->utente->name);
+    }
+
     public function test_il_pdf_scaricato_si_produce_anche_con_il_tesoriere_in_carica(): void
     {
         $admin = $this->utenteCon('Amministratore');

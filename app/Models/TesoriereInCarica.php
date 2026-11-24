@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -25,5 +26,11 @@ class TesoriereInCarica extends Model
     public static function attuale(): ?self
     {
         return static::with('utente')->orderByDesc('id')->first();
+    }
+
+    /** Chi era in carica in una data: un prospetto approvato porta chi l'ha predisposto, non chi è in carica oggi. Vuoto se allora nessuno era stato indicato. */
+    public static function il(CarbonInterface $data): ?self
+    {
+        return static::with('utente')->where('dal', '<=', $data->toDateString())->orderByDesc('id')->first();
     }
 }

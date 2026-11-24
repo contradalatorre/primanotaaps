@@ -79,6 +79,13 @@ class PassaggioConsegnaTest extends TestCase
         $this->firma($this->uscente, 'passaggio.consegna')->assertSessionHasErrors('conta');
     }
 
+    public function test_una_conta_con_la_data_di_prima_dell_avvio_non_e_quella_della_consegna(): void
+    {
+        ConteDiCassa::registra($this->uscente, $this->cassa->id, '2027-02-20', 0, false, null, $this->nuovo->id);
+
+        $this->firma($this->uscente, 'passaggio.consegna')->assertSessionHasErrors('conta');
+    }
+
     public function test_si_puo_saltare_la_conta_con_una_riserva_motivata(): void
     {
         $voce = 'conta:'.$this->cassa->id;

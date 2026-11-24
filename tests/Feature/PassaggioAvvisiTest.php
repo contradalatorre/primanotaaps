@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\CompitiPeriodici;
 use App\Mail\PassaggioDiConsegne;
 use App\Mail\PromemoriaPassaggio;
+use App\Models\Errore;
 use App\Models\Passaggio;
 use App\Models\TesoriereInCarica;
 use App\Models\User;
@@ -110,6 +111,7 @@ class PassaggioAvvisiTest extends TestCase
         $this->actingAs($this->admin)->post(route('passaggio.avvia'), ['nuovo_id' => $this->nuovo->id])->assertRedirect();
 
         $this->assertSame(1, Passaggio::where('stato', 'avviato')->count());
+        $this->assertSame(1, Errore::where('origine', 'passaggio.posta')->count()); // lo stato del sistema lo mostra
     }
 
     public function test_dopo_la_presa_in_carico_il_riquadro_da_vedere_e_per_tutto_il_direttivo_per_due_settimane(): void

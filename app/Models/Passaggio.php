@@ -66,7 +66,7 @@ class Passaggio extends Model
     {
         $parti = [$this->uscente_id, $this->nuovo_id];
 
-        return $conto->conte()->whereIn('contata_da', $parti)->whereIn('contata_con', $parti)->where('created_at', '>=', $this->avviato_il)
+        return $conto->conte()->whereIn('contata_da', $parti)->whereIn('contata_con', $parti)->where('created_at', '>=', $this->avviato_il)->where('data', '>=', $this->avviato_il->toDateString())
             ->with('contataDa', 'contataCon')->latest('id')->first()?->setRelation('conto', $conto);
     }
 

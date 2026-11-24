@@ -43,6 +43,7 @@ final class Avvisi
                 Mail::to($utente->email)->send(new PassaggioDiConsegne($passaggio, $evento));
             } catch (Throwable $e) {
                 report($e); // la posta giù non ferma niente: gli altri destinatari e il passaggio restano
+                RegistroErrori::registra('passaggio.posta', 'Una email del passaggio di consegne non è partita: '.RegistroErrori::descrivi($e));
             }
         }
     }
@@ -178,6 +179,7 @@ final class Avvisi
                 $inviate++;
             } catch (Throwable $e) {
                 report($e);
+                RegistroErrori::registra('passaggio.posta', 'Il promemoria sul passaggio di consegne non è partito: '.RegistroErrori::descrivi($e));
             }
         }
 
