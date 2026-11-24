@@ -79,7 +79,8 @@ class ContiController extends Controller
                 if ($dati['saldo_iniziale'] !== $conto->saldo_iniziale || $dati['aperto_il'] !== $letto || $dati['riga_modello_d'] !== $conto->riga_modello_d) {
                     throw ValidationException::withMessages(['saldo_iniziale' => 'I saldi di apertura del '.$conto->aperto_il->year.' sono già inseriti: il saldo di partenza, la riga del Modello D e la data di apertura non si cambiano più.']);
                 }
-            } elseif (self::primoGennaio($dati['aperto_il']) && $dati['aperto_il'] !== $letto) {
+            } elseif (self::primoGennaio($dati['aperto_il']) && ($dati['aperto_il'] !== $letto || $dati['saldo_iniziale'] !== $conto->saldo_iniziale || $dati['riga_modello_d'] !== $conto->riga_modello_d)) {
+                // Un conto che arriva al 1/1, o che già c'è e cambia saldo o riga: un secondo modo di spostare il saldo iniziale (#91, senza questo basta aprirlo a zero e correggerlo).
                 SaldiApertura::controllaConto((int) substr($dati['aperto_il'], 0, 4), $dati['riga_modello_d'], $dati['saldo_iniziale'], $conto->id);
             }
             $prima = $conto->istantanea();

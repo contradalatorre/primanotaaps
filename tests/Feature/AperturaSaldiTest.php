@@ -168,6 +168,11 @@ class AperturaSaldiTest extends TestCase
         // Spostato al 1/1 con un saldo: lo stesso.
         $estate = Conto::where('nome', 'Cassa estate')->firstOrFail();
         $this->actingAs($this->tesoriere)->put('/conti/'.$estate->id, $this->nuovoConto('Cassa estate', '5,00', '2027-01-01'))->assertSessionHasErrors('saldo_iniziale');
+        // Aperto a zero e poi corretto con un saldo: lo stesso.
+        $nuova = Conto::where('nome', 'Cassa nuova')->firstOrFail();
+        $this->actingAs($this->tesoriere)->put('/conti/'.$nuova->id, $this->nuovoConto('Cassa nuova', '5,00', '2027-01-01'))->assertSessionHasErrors('saldo_iniziale');
+        $this->assertSame(0, $nuova->fresh()->saldo_iniziale);
+        $this->actingAs($this->tesoriere)->put('/conti/'.$nuova->id, $this->nuovoConto('Cassa nuova 2', '0', '2027-01-01'))->assertSessionHasNoErrors(); // il nome non è un saldo
     }
 
     public function test_creare_o_modificare_un_conto_al_primo_gennaio_blocca_prima_i_dati_dell_esercizio_e_poi_il_conto(): void

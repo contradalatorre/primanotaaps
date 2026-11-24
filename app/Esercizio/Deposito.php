@@ -163,6 +163,11 @@ final class Deposito
                 self::rifiuta('data', "La data dell'invio va dall'approvazione ({$versione->approvata_il->format('d/m/Y')}) a oggi.");
             }
 
+            // Come l'approvazione e il PDF (#91): una versione approvata prima di quel controllo, con il Modello D che non quadra, non si deposita; si riapre e si corregge.
+            if (($avvisi = Tabelle::avvisiModelloD($versione->istantanea['modello_d'])) !== []) {
+                self::rifiuta('modello_d', 'Il Modello D approvato non è pronto per il deposito: '.implode(' ', $avvisi).' Riapri l’esercizio, correggi e approva di nuovo.');
+            }
+
             // Il PDF firmato e inviato porta «da inserire» al loro posto, e dopo il deposito non si rifà.
             $impostazioni = ImpostazioniAssociazione::per($anno);
             if (blank($impostazioni?->codice_fiscale) || blank($impostazioni?->numero_runts)) {

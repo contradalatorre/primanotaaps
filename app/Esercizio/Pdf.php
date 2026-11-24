@@ -54,8 +54,8 @@ final class Pdf
     }
 
     /**
-     * L'mPDF configurato: solo i file locali e nessuna rete. `whitelistStreamWrappers` solo `file` ferma gli indirizzi con uno schema (`http(s)://`, #90); non ferma un `//host/x`, che mPDF
-     * tratta come locale: la difesa alla radice è il client HTTP che rifiuta ogni richiesta (`PdfSenzaRete`, #91). In più nessun testo libero arriva a mPDF come HTML (`e()` nelle viste).
+     * L'mPDF configurato: solo i file locali e nessuna rete. `whitelistStreamWrappers` solo `file` ferma gli indirizzi con uno schema (`http(s)://`, #90); non ferma un `//host/x`, che passa
+     * il controllo (nessun `://`) e poi `Path::relativeToAbsolutePath` riscrive in `http://host/x`: la difesa alla radice è il client HTTP che rifiuta ogni richiesta (`PdfSenzaRete`, #91). In più nessun testo libero arriva a mPDF come HTML (`e()` nelle viste).
      * Senza `PDFAauto`: se qualcosa non è conforme (trasparenze, font non incorporati) mPDF si ferma e non produce un PDF che sembra PDF/A e non lo è.
      */
     public static function mpdf(bool $largo, bool $pdfa): Mpdf

@@ -174,7 +174,7 @@ class DepositoRuntsTest extends TestCase
     public function test_l_esercizio_approvato_si_scarica_in_pdfa_1b_con_il_nome_di_deposito(): void
     {
         $this->esercizio2026();
-        $this->raccoltaOccasionale(); // l'allegato di una raccolta sta nello stesso PDF/A
+        $this->raccoltaOccasionale('Notte delle {lanterne} {PAGENO}'); // l'allegato di una raccolta sta nello stesso PDF/A; le graffe: veraPDF controlla anche lo spazio di larghezza zero di `Pdf::testo` (#91)
         $this->approva();
 
         $r = $this->come($this->tesoriere)->get('/esercizi/2026/deposito.pdf')->assertOk();
@@ -222,6 +222,9 @@ class DepositoRuntsTest extends TestCase
         $versione->forceFill(['istantanea' => $istantanea])->save();
 
         $this->come($this->tesoriere)->get('/esercizi/2026/deposito.pdf')->assertStatus(422);
+        // Nemmeno con un'impronta presa a mano si deposita: l'esercizio resta approvato, e si riapre per correggerlo.
+        $this->come($this->tesoriere)->post('/esercizi/2026/deposito', ['data' => '2027-04-20', 'impronta' => Deposito::impronta(2026)])->assertSessionHasErrors('modello_d');
+        $this->assertSame('approvato', DatiEsercizio::per(2026)->stato);
     }
 
     public function test_un_esercizio_aperto_non_ha_il_pdf_di_deposito(): void
@@ -270,7 +273,7 @@ class DepositoRuntsTest extends TestCase
         $this->assertSame(6, preg_match_all('/\/Subtype \/Link/', $pdf), "Solo i collegamenti interni dell'indice: titolo e pagina di ognuno dei tre documenti");
     }
 
-    /** #90, #91: l'mPDF del prospetto non fa richieste di rete, nemmeno per quello che la whitelist dei wrapper lascia passare. */
+    /** #90, #91: l'mPDF del prospetto non fa richieste di rete, nemmeno per un «//host/x», che la whitelist dei wrapper lascia passare e mPDF riscrive in http://. */
     public function test_il_pdf_rifiuta_ogni_richiesta_remota(): void
     {
         $mpdf = Pdf::mpdf(false, true);
@@ -278,7 +281,7 @@ class DepositoRuntsTest extends TestCase
 
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('non fa richieste di rete');
-        $fetcher->fetchRemoteContent('//127.0.0.1:9/x.png');
+        $fetcher->fetchDataFromPath('//127.0.0.1:9/x.png');
     }
 
     /** #91: mPDF sostituisce {PAGENO}, {nbpg}, {nb} e {DATE …} in tutto il documento: nel testo libero si spezzano, nel piede restano. */
