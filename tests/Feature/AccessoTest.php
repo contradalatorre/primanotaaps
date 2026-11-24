@@ -2,11 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\CompitiPeriodici;
+use App\Mail\AvvisoAmministratori;
 use App\Models\Assegnazione;
 use App\Models\RegistroAccesso;
 use App\Models\User;
 use App\Permesso;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
 use Laravel\Socialite\Facades\Socialite;
 use Laravel\Socialite\Two\InvalidStateException;
 use Laravel\Socialite\Two\User as GoogleUser;
@@ -233,7 +236,7 @@ class AccessoTest extends TestCase
         config(['prima_nota.amministratori_iniziali' => ['maria.rossi@associazione.example', 'paola.bianchi@associazione.example']]);
         $this->googleCome();
         $this->entra();
-        $this->assertSame(['amministratore_iniziale'], RegistroAccesso::pluck('evento')->all());
+        $this->assertSame(['amministratore_iniziale', 'accesso'], RegistroAccesso::pluck('evento')->all()); // la concessione e poi l'accesso
         $this->post(route('esci'));
         Assegnazione::query()->delete();
 
@@ -241,7 +244,7 @@ class AccessoTest extends TestCase
         $this->entra();
 
         $this->assertFalse(User::firstWhere('google_id', '2002')->puo(Permesso::GestireUtenti));
-        $this->assertCount(1, RegistroAccesso::all());
+        $this->assertCount(1, RegistroAccesso::where('evento', 'amministratore_iniziale')->get());
     }
 
     public function test_un_indirizzo_aggiunto_senza_google_id_che_collide_e_rifiutato_senza_errore(): void
@@ -370,5 +373,84 @@ class AccessoTest extends TestCase
     public function test_l_elenco_iniziale_e_vuoto_di_serie(): void
     {
         $this->assertSame([], config('prima_nota.amministratori_iniziali'));
+    }
+
+    // Registro degli accessi e avvisi agli Amministratori (#65).
+
+    public function test_ogni_accesso_va_nel_registro_con_chi_quando_e_da_dove(): void
+    {
+        Mail::fake();
+        $this->googleCome();
+
+        $this->withHeader('User-Agent', 'Browser inventato')->entra();
+
+        $riga = RegistroAccesso::where('evento', 'accesso')->sole();
+        $this->assertSame(User::firstWhere('google_id', '1001')->id, $riga->user_id);
+        $this->assertSame('127.0.0.1', $riga->ip);
+        $this->assertSame('Browser inventato', $riga->user_agent);
+        $this->assertNotNull($riga->created_at);
+        Mail::assertNothingSent(); // un account nuovo, senza assegnazioni mai avute, non è un accesso con l'assegnazione scaduta
+    }
+
+    public function test_un_esterno_con_la_nomina_scaduta_e_nel_registro_e_avvisa_gli_amministratori(): void
+    {
+        Mail::fake();
+        $amministratore = $this->utenteCon('Amministratore', [], ['email' => 'amministratore@associazione.example']);
+        $this->esternoInvitato()->assegnazioni()->update(['scade_il' => now()->subDay()->toDateString()]);
+        $this->googleEsterno();
+
+        $this->entra();
+
+        $this->assertGuest();
+        $riga = RegistroAccesso::where('evento', 'accesso.assegnazione_scaduta')->sole();
+        $this->assertSame('paolo@studio.example', $riga->user->email);
+        $this->assertSame(0, RegistroAccesso::where('evento', 'accesso')->count());
+        Mail::assertSent(AvvisoAmministratori::class, fn ($m) => $m->hasTo($amministratore->email) && str_contains($m->envelope()->subject, 'assegnazione scaduta') && in_array('Chi: Paolo Verdi (paolo@studio.example), account esterno', $m->righe, true));
+    }
+
+    public function test_un_interno_con_le_assegnazioni_scadute_entra_ma_lo_si_registra_e_si_avvisa(): void
+    {
+        Mail::fake();
+        $amministratore = $this->utenteCon('Amministratore', [], ['email' => 'amministratore@associazione.example']);
+        $this->utenteCon('Consigliere', ['scade_il' => now()->subDay()->toDateString()], ['google_id' => '1001', 'email' => 'maria.rossi@associazione.example', 'name' => 'Maria Rossi']);
+        $this->googleCome();
+
+        $this->entra()->assertRedirect(route('home'));
+
+        $this->assertSame(1, RegistroAccesso::where('evento', 'accesso.assegnazione_scaduta')->count());
+        $this->assertSame(1, RegistroAccesso::where('evento', 'accesso')->count());
+        Mail::assertSent(AvvisoAmministratori::class, fn ($m) => $m->hasTo($amministratore->email));
+    }
+
+    public function test_senza_posta_l_accesso_va_avanti(): void
+    {
+        $this->utenteCon('Amministratore', [], ['email' => 'amministratore@associazione.example']);
+        $this->utenteCon('Consigliere', ['scade_il' => now()->subDay()->toDateString()], ['google_id' => '1001', 'email' => 'maria.rossi@associazione.example']);
+        Mail::shouldReceive('to')->andThrow(new RuntimeException('posta giù'));
+        $this->googleCome();
+
+        $this->entra()->assertRedirect(route('home'));
+
+        $this->assertSame(1, RegistroAccesso::where('evento', 'accesso.assegnazione_scaduta')->count());
+    }
+
+    public function test_la_potatura_cancella_il_registro_oltre_i_12_mesi_ma_non_l_amministratore_iniziale(): void
+    {
+        $utente = User::factory()->create();
+        $vecchia = fn (string $evento, string $quando) => tap(RegistroAccesso::create(['user_id' => $utente->id, 'evento' => $evento, 'ip' => '10.0.0.1', 'user_agent' => 'x']), fn ($r) => $r->forceFill(['created_at' => $quando])->save());
+        $vecchia('accesso', now()->subMonths(12)->subDay());
+        $vecchia('esportazione_movimenti_csv_2025', now()->subMonths(13));
+        $vecchia('amministratore_iniziale', now()->subMonths(30));
+        $vecchia('accesso', now()->subMonths(11));
+
+        $this->artisan('accessi:pota')->assertSuccessful();
+
+        $this->assertEqualsCanonicalizing(['amministratore_iniziale', 'accesso'], RegistroAccesso::pluck('evento')->all());
+        $this->assertSame(1, RegistroAccesso::where('evento', 'accesso')->where('created_at', '>', now()->subMonths(12))->count());
+    }
+
+    public function test_la_potatura_e_nei_compiti_periodici(): void
+    {
+        $this->assertArrayHasKey('accessi:pota', CompitiPeriodici::ELENCO);
     }
 }

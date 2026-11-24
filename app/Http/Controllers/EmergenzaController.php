@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Mail\AccessoDiEmergenza;
 use App\Models\RegistroAccesso;
 use App\Models\User;
-use App\Permesso;
 use App\Totp;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -69,13 +68,8 @@ class EmergenzaController extends Controller
 
     private function avvisaAmministratori(Request $request): void
     {
-        $destinatari = User::amministratoriAttivi()->pluck('email');
-        if ($destinatari->isEmpty()) {
-            // Nessun Amministratore attivo è proprio il caso del recupero: si avvisa chi lo era e ha la scadenza passata.
-            $destinatari = User::where('esterno', false)
-                ->whereHas('assegnazioni.ruolo', fn ($r) => $r->whereJsonContains('permessi', Permesso::GestireUtenti->value))
-                ->pluck('email');
-        }
+        // Nessun Amministratore attivo è proprio il caso del recupero: `destinatariDegliAvvisi` avvisa chi lo era e ha la scadenza passata.
+        $destinatari = User::destinatariDegliAvvisi();
         if ($destinatari->isEmpty()) {
             return;
         }

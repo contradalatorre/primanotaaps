@@ -399,10 +399,13 @@ final class Foglio
         return null;
     }
 
+    /** Un indirizzo email nel testo: la stessa regola serve al mascheratore (#65). */
+    public const EMAIL = '/[\w.+-]+@[\w-]+\.[\w.-]+/u';
+
     /** Il testo di una cella senza le email (e le parentesi rimaste vuote), a spazi ridotti. */
     public static function senzaEmail(mixed $cella): string
     {
-        return trim(preg_replace('/\s+/u', ' ', preg_replace(['/[\w.+-]+@[\w-]+\.[\w.-]+/u', '/[(\[<]\s*[)\]>]/u'], '', (string) $cella)));
+        return trim(preg_replace('/\s+/u', ' ', preg_replace([self::EMAIL, '/[(\[<]\s*[)\]>]/u'], '', (string) $cella)));
     }
 
     // ---- comune -----------------------------------------------------------------------------------------------------------------

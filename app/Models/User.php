@@ -47,6 +47,20 @@ class User extends Authenticatable
     }
 
     /**
+     * A chi vanno gli avvisi sugli accessi: gli Amministratori attivi; se non ce n'è nessuno (è il caso del recupero) chi lo era e ha la scadenza passata.
+     *
+     * @return \Illuminate\Support\Collection<int, string> gli indirizzi email
+     */
+    public static function destinatariDegliAvvisi(): \Illuminate\Support\Collection
+    {
+        $attivi = static::amministratoriAttivi()->pluck('email');
+
+        return $attivi->isNotEmpty() ? $attivi : static::where('esterno', false)
+            ->whereHas('assegnazioni.ruolo', fn ($r) => $r->whereJsonContains('permessi', Permesso::GestireUtenti->value))
+            ->pluck('email');
+    }
+
+    /**
      * Esegue una modifica a ruoli o assegnazioni e la annulla se toglie la gestione utenti all'ultimo Amministratore
      * (senza scadenza: vedi `amministratoriAttivi`). Con zero Amministratori (avvio a freddo) non blocca niente.
      */
@@ -87,6 +101,21 @@ class User extends Authenticatable
     public function assegnazioniAttive(): HasMany
     {
         return $this->assegnazioni()->attive();
+    }
+
+    /**
+     * Chi scrive ha almeno un permesso oltre a quelli di lettura (`Permesso::valePerEsterni`): vedere, note e storia non contano, per questo il Lettore
+     * esterno, che scrive note, non scrive. Per chi non scrive la versione senza nomi delle esportazioni è l'unica (#27, #65).
+     */
+    public function scrive(): bool
+    {
+        foreach (Permesso::cases() as $permesso) {
+            if (! $permesso->valePerEsterni() && $this->puo($permesso)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

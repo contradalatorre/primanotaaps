@@ -227,7 +227,7 @@ class EsercizioStoricoTest extends TestCase
     public function test_dalle_schede_dei_conti_vengono_gli_esempi_di_classificazione_e_non_i_movimenti(): void
     {
         $url = $this->anteprimaUrl($this->carica($this->foglio('xlsx', $this->schede())));
-        $this->actingAs($this->tesoriere)->get($url)->assertSeeText('si ricavano 3 esempi di classificazione')->assertDontSeeText('senza nomi')->assertSeeText('i nomi di persona li toglierà il mascheratore')->assertSeeText('1 riga scartata: con una causale che la tabella di conversione non conosce');
+        $this->actingAs($this->tesoriere)->get($url)->assertSeeText('si ricavano 3 esempi di classificazione')->assertDontSeeText('senza nomi')->assertSeeText('i nomi di persona li toglie il mascheratore')->assertSeeText('1 riga scartata: con una causale che la tabella di conversione non conosce');
 
         $this->actingAs($this->tesoriere)->post($url, ['saldo_cassa' => '120,00', 'saldo_depositi' => '530,00'])->assertSessionHas('ok');
 
@@ -239,10 +239,36 @@ class EsercizioStoricoTest extends TestCase
         $assicurazioni = Tipologia::where('nome', 'Assicurazioni')->value('id');
         $this->assertSame([$assicurazioni, $assicurazioni, Tipologia::where('nome', 'Quote associative')->value('id')], $esempi->pluck('tipologia_id')->all());
         $this->assertSame(['E', 'E', 'A'], $esempi->pluck('area')->all());
-        // I nomi di persona nella descrizione libera li toglie il mascheratore (#65), non questo import: la riga di Giulia Bianchi qui sopra è scartata per la causale, non per il nome.
+        // I nomi di persona nella descrizione li toglie il mascheratore (#65): vedi il test dei nomi, qui sotto. La riga di Giulia Bianchi è scartata per la causale.
         $this->assertStringNotContainsString('@', json_encode(EsempioClassificazione::all()));
         $this->assertSame(0, Movimento::count()); // nessun movimento: nessun rendiconto
         $this->assertSame(3, RegistroModifica::where('oggetto_tipo', 'esercizio_storico')->firstOrFail()->dopo['esempi']);
+    }
+
+    public function test_i_nomi_di_persona_nella_descrizione_degli_esempi_non_entrano_nel_database(): void
+    {
+        $this->utenteCon('Consigliere', [], ['name' => 'Giulia Bianchi']); // un nome del dizionario (gli utenti)
+        $schede = ['Cassa' => [['Data', 'Descrizione', 'Nuova causale', 'Entrate', 'Uscite'],
+            ['2025-03-01', 'Rimborso benzina a Giulia Bianchi', '-> Assicurazioni', null, 80.5],
+            ['2025-04-03', 'BONIFICO DA NERI LUCA PER QUOTA', '-> Assicurazioni', 30, null]]];
+        $url = $this->anteprimaUrl($this->carica($this->foglio('xlsx', $schede)));
+
+        $this->actingAs($this->tesoriere)->post($url, ['saldo_cassa' => '120,00', 'saldo_depositi' => '530,00'])->assertSessionHas('ok');
+
+        $this->assertSame(['Rimborso benzina a [nome]', 'BONIFICO DA [nome] PER QUOTA'], EsempioClassificazione::orderBy('data')->pluck('descrizione')->all());
+    }
+
+    public function test_gli_esempi_gia_caricati_si_mascherano_con_la_migrazione(): void
+    {
+        $this->utenteCon('Consigliere', [], ['name' => 'Giulia Bianchi']);
+        $esempio = EsempioClassificazione::create([
+            'verso' => 'uscita', 'causale' => 'BONIFICO DA Mario Neri', 'descrizione' => 'Rimborso a Giulia Bianchi', 'data' => '2025-03-01',
+            'tipologia_id' => Tipologia::where('nome', 'Assicurazioni')->value('id'), 'area' => 'E',
+        ]);
+
+        (require database_path('migrations/2026_12_27_100000_maschera_esempi_classificazione.php'))->up();
+
+        $this->assertSame(['Rimborso a [nome]', 'BONIFICO DA [nome]'], [$esempio->fresh()->descrizione, $esempio->fresh()->causale]);
     }
 
     public function test_gli_esempi_alimentano_lo_storico_delle_proposte_su_un_movimento_del_2026(): void

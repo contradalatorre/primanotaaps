@@ -1,0 +1,108 @@
+<?php
+
+namespace App;
+
+use App\Import\Foglio;
+use App\Import\Iban;
+use App\Models\User;
+use Illuminate\Support\Str;
+
+/**
+ * Il mascheratore unico (#27, #65): toglie i dati personali da un testo prima che esca dall'app (esempi di classificazione, AI di #66, anonimizzazione di #69).
+ * Un modulo puro: il dizionario dei nomi lo passa il chiamante. Regole, in ordine: email, IBAN, codici fiscali, telefoni, nomi del dizionario (nome e cognome
+ * in un ordine o nell'altro, senza badare a maiuscole e accenti), nomi dopo le formule bancarie («DA», «A FAVORE DI», «ORD.»...). Enti e aziende passano in chiaro.
+ * Un nome mai visto, scritto senza una formula, passa in chiaro: è il rischio residuo deciso in #27. Sul testo già mascherato non fa altro.
+ */
+final class Mascheratore
+{
+    private const FORMULE = '(?<![\p{L}])(?i:a\s+favore\s+di|a\s+fav\.?|ordinante|ord\.|benef\.|beneficiario|da)(?![\p{L}])[:\s]+';
+
+    /** Un nome dopo una formula: parola con la maiuscola, iniziale con il punto o sigla a punti (S.n.c.). */
+    private const PAROLA = '\p{Lu}(?:\.\p{L})+\.?|\p{Lu}\.|\p{Lu}[\p{L}\'’]+';
+
+    /** Dove il nome finisce: parole che nei testi bancari seguono il nome, e non lo sono. */
+    private const FINE_DEL_NOME = ['per', 'causale', 'rif', 'riferimento', 'cro', 'trn', 'saldo', 'iban'];
+
+    /** Parole di enti e aziende, che passano in chiaro (senza punti e maiuscole). */
+    private const ENTI = ['srl', 'spa', 'snc', 'sas', 'sapa', 'ssd', 'asd', 'aps', 'odv', 'ets', 'onlus', 'coop', 'cooperativa', 'societa', 'associazione', 'comune', 'banca', 'ditta', 'studio', 'fondazione', 'consorzio', 'parrocchia', 'contrada'];
+
+    private const ACCENTI = ['a' => 'àáâäã', 'e' => 'èéêë', 'i' => 'ìíîï', 'o' => 'òóôöõ', 'u' => 'ùúûü'];
+
+    /** @var list<string> le espressioni dei nomi del dizionario */
+    private array $nomi = [];
+
+    /** @param  iterable<string>  $nomi  nome e cognome di soci e controparti persone fisiche, come stanno nel dizionario di chi chiama */
+    public function __construct(iterable $nomi = [])
+    {
+        foreach ($nomi as $nome) {
+            $parti = preg_split('/\s+/u', trim((string) $nome), -1, PREG_SPLIT_NO_EMPTY);
+            if ($parti) {
+                $this->nomi[] = $this->espressione($parti);
+            }
+        }
+    }
+
+    /**
+     * Il mascheratore con il dizionario dell'app: i nomi degli utenti.
+     * shortcut: l'app non ha ancora un'anagrafica dei soci né un elenco di controparti persone fisiche (la ricerca per controparte è di #69): finché non c'è, il dizionario
+     * sono gli utenti e il resto lo fanno le formule bancarie. Quando arriva l'anagrafica, i suoi nomi si aggiungono qui, e qui soltanto.
+     */
+    public static function degliUtenti(): self
+    {
+        return new self(User::pluck('name'));
+    }
+
+    public function maschera(string $testo): string
+    {
+        $testo = preg_replace(Foglio::EMAIL, '[email]', Iban::maschera($testo));
+        $testo = preg_replace('/(?<![\p{L}\d])[A-Z]{2}\d{2}[A-Z0-9]{11,30}(?![\p{L}\d])/iu', '[IBAN]', $testo); // un IBAN con una cifra sbagliata non l'ha preso `Iban`
+        $testo = preg_replace('/(?<![\p{L}\d])[A-Z]{6}\d{2}[A-EHLMPR-T]\d{2}[A-Z]\d{3}[A-Z](?![\p{L}\d])/iu', '[codice fiscale]', $testo);
+        $testo = preg_replace('/(?<![\p{L}\d])(?:(?:\+|00)39[ .-]?)?(?:3\d{2}[ .-]?\d{3}[ .-]?\d{3,4}|0\d{1,3}[ .-]?\d{5,8})(?![\p{L}\d])/u', '[telefono]', $testo);
+        foreach ($this->nomi as $nome) {
+            $testo = preg_replace($nome, '[nome]', $testo);
+        }
+
+        return preg_replace_callback('/('.self::FORMULE.')((?:'.self::PAROLA.')(?:\s+(?:'.self::PAROLA.')){0,2})/u', fn (array $m) => $m[1].$this->dopoLaFormula($m[2]), $testo);
+    }
+
+    /** @param  list<string>  $parti */
+    private function espressione(array $parti): string
+    {
+        $parti = array_map(fn (string $p) => implode('', array_map(function (string $c) {
+            $c = Str::lower($c);
+
+            return match (true) {
+                $c === "'" => '[\'’]',
+                isset(self::ACCENTI[$c]) => '['.$c.self::ACCENTI[$c].']',
+                default => preg_quote($c, '/'),
+            };
+        }, mb_str_split(Str::ascii(str_replace('’', "'", $p))))), $parti);
+        $versi = [implode('\s+', $parti)];
+        if (count($parti) > 1) {
+            $versi[] = implode('\s+', array_reverse($parti)); // «Bianchi Giulia», come scrive la banca
+        }
+
+        return '/(?<![\p{L}\d])(?:'.implode('|', $versi).')(?![\p{L}\d])/iu';
+    }
+
+    /** I primi nomi di `$candidato`, fino a una parola che chiude il nome, diventano `[nome]`; se tra loro c'è un ente non cambia niente. */
+    private function dopoLaFormula(string $candidato): string
+    {
+        $pezzi = preg_split('/(\s+)/u', $candidato, -1, PREG_SPLIT_DELIM_CAPTURE);
+        $nome = [];
+        foreach ($pezzi as $i => $pezzo) {
+            $parola = mb_strtolower(str_replace('.', '', Str::ascii($pezzo)));
+            if ($i % 2 === 0 && in_array($parola, self::FINE_DEL_NOME, true)) {
+                break;
+            }
+            $nome[] = $pezzo;
+            if ($i % 2 === 0 && in_array($parola, self::ENTI, true)) {
+                return $candidato;
+            }
+        }
+        $resto = implode('', array_slice($pezzi, count($nome)));
+        $nome = rtrim(implode('', $nome));
+
+        return $nome === '' ? $candidato : '[nome]'.($resto === '' ? '' : ' '.ltrim($resto));
+    }
+}
