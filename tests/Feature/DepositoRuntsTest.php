@@ -212,6 +212,18 @@ class DepositoRuntsTest extends TestCase
         $this->assertStringNotContainsString('<tocpagebreak', $prospetto);
     }
 
+    public function test_una_versione_approvata_con_il_modello_d_che_non_quadra_non_produce_il_pdf_di_deposito(): void
+    {
+        $this->esercizio2026();
+        $this->approva();
+        $versione = VersioneEsercizio::where('esercizio', 2026)->sole();
+        $istantanea = $versione->istantanea;
+        $istantanea['modello_d']['quadratura'] = ['differenza' => 500, 'quadra' => false]; // approvata prima di #91
+        $versione->forceFill(['istantanea' => $istantanea])->save();
+
+        $this->come($this->tesoriere)->get('/esercizi/2026/deposito.pdf')->assertStatus(422);
+    }
+
     public function test_un_esercizio_aperto_non_ha_il_pdf_di_deposito(): void
     {
         $this->esercizio2026();

@@ -191,7 +191,7 @@ class ApprovazioneEsercizioTest extends TestCase
         $this->assertSame($fissato, DatiEsercizio::per(2026)->criterio_secondarieta);
     }
 
-    public function test_l_elenco_di_controllo_informa_senza_bloccare(): void
+    public function test_l_elenco_di_controllo_informa_ma_un_modello_d_che_non_quadra_non_si_approva(): void
     {
         $this->imputa('uscita', 5000, '2026-03-01', 'Acquisti per la somministrazione', 'A', 'proposto'); // proposto, e senza giustificativo
         Movimento::factory()->create(['conto_id' => $this->cassa->id, 'verso' => 'uscita', 'importo' => 700, 'data' => '2026-03-02', 'inserito_da' => $this->tesoriere->id, 'stato' => 'da_classificare']);
@@ -199,10 +199,32 @@ class ApprovazioneEsercizioTest extends TestCase
         $this->come($this->tesoriere)->get('/esercizi/2026/approvazione')->assertOk()
             ->assertSee('1 movimento è da classificare')
             ->assertSee('2 spese sono senza giustificativo')
-            ->assertSee('Informa, non blocca');
+            ->assertSee('Informa, non blocca')
+            ->assertSee('Non quadra: la liquidità è passata da 0,00 € a -57,00 €');
 
-        $this->approva()->assertRedirect();
+        // Il denaro uscito dalla cassa e non ancora classificato fa saltare la quadratura: il PDF di deposito stamperebbe l'avviso interno (#91).
+        $this->approva()->assertSessionHasErrors('modello_d');
+        $this->assertSame('aperto', DatiEsercizio::per(2026)->stato);
+        $this->assertSame(0, VersioneEsercizio::count());
+    }
+
+    public function test_spese_senza_giustificativo_non_bloccano_se_il_modello_d_quadra(): void
+    {
+        $this->imputa('uscita', 5000, '2026-03-01', 'Acquisti per la somministrazione'); // confermato, senza giustificativo
+
+        $this->approva()->assertSessionHasNoErrors();
         $this->assertSame('approvato', DatiEsercizio::per(2026)->stato);
+    }
+
+    public function test_un_modello_d_con_imputazioni_fuori_dal_prospetto_non_si_approva(): void
+    {
+        $this->esercizio2026();
+        \DB::table('voci_modello_d')->where('esercizio', 2026)->where('area', 'A')->where('tipologia_id', Tipologia::where('nome', 'Somministrazione')->value('id'))->delete();
+
+        $this->come($this->tesoriere)->get('/esercizi/2026/approvazione')->assertOk()->assertSee('senza voce Modello D');
+        $this->approva()->assertSessionHasErrors('modello_d');
+        $this->assertStringContainsString('non sono nel prospetto', session('errors')->first('modello_d'));
+        $this->assertSame(0, VersioneEsercizio::count());
     }
 
     public function test_un_giroconto_non_e_una_spesa_senza_giustificativo(): void

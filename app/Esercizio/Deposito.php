@@ -126,6 +126,8 @@ final class Deposito
     public static function pdf(array $istantanea): string
     {
         abort_unless(($istantanea['prospetti']['raccolte']['bloccanti'] ?? []) === [], 422, 'Le raccolte fondi occasionali non sono pronte per il deposito: '.implode(' ', $istantanea['prospetti']['raccolte']['bloccanti'] ?? []));
+        // Lo stesso rifiuto dell'approvazione (#91): una versione approvata prima di quel controllo, con il Modello D che non quadra, va riaperta e corretta.
+        abort_unless(($avvisi = Tabelle::avvisiModelloD($istantanea['prospetti']['modello_d'])) === [], 422, 'Il Modello D approvato non è pronto per il deposito: '.implode(' ', $avvisi).' Riapri l’esercizio, correggi e approva di nuovo.');
         $anno = $istantanea['esercizio'];
         $impostazioni = $istantanea['impostazioni'];
         $approvazione = 'Approvato il '.Carbon::parse($istantanea['approvata_il'])->format('d/m/Y').' · versione '.$istantanea['versione'];

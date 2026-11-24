@@ -78,13 +78,24 @@ final class Tabelle
             $sezioni[] = ['titolo' => $titolo.' (non entrano in nessun totale né avanzo)', 'colonne' => $colonne('Riga', $anno.' (€)'), 'righe' => $righe];
         }
 
+        return [...$sezioni, ...self::avvisi(self::avvisiModelloD($m, $storico)), ...self::avvisi($impedimenti, 'Impedimenti')];
+    }
+
+    /**
+     * Ciò che dice che il Modello D non è pronto: le imputazioni che non sanno dove stare nel prospetto e, se non è storico, la quadratura che non torna. Lo stampano il
+     * prospetto provvisorio e la pagina; l'approvazione e il PDF di deposito lo rifiutano (#91).
+     *
+     * @return list<string>
+     */
+    public static function avvisiModelloD(array $m, bool $storico = false): array
+    {
         $avvisi = $m['anomalie'];
         if (! $storico && ! $m['quadratura']['quadra']) {
             $avvisi[] = 'Non quadra: la liquidità è passata da '.Euro::formatta($m['liquidita']['iniziale']).' € a '.Euro::formatta($m['liquidita']['totale']).' €, ma l’avanzo complessivo è '
                 .Euro::formatta($m['avanzoComplessivo']['importo']).' € (differenza di '.Euro::formatta($m['quadratura']['differenza']).' €).';
         }
 
-        return [...$sezioni, ...self::avvisi($avvisi), ...self::avvisi($impedimenti, 'Impedimenti')];
+        return $avvisi;
     }
 
     /**
