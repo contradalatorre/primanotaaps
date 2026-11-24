@@ -34,14 +34,15 @@ final class Passaggi
     public static function avvia(User $da, int $nuovoId): Passaggio
     {
         $passaggio = DB::transaction(function () use ($da, $nuovoId) {
+            // Prima il blocco, poi i permessi riletti (REPEATABLE READ: la prima lettura senza blocco fisserebbe l'istantanea): il tesoriere in carica si legge a riga bloccata,
+            // così due passaggi avviati insieme partono dallo stesso uscente e l'unicità di `in_corso` ne lascia passare uno.
+            $uscente = TesoriereInCarica::orderByDesc('id')->lockForUpdate()->first();
             $da->unsetRelation('assegnazioniAttive');
             abort_unless($da->puo(Permesso::GestirePassaggioConsegne), 403);
             if ($nuovoId === $da->id) {
                 throw self::rifiuta('nuovo_id', 'Un passaggio lo avvia un Amministratore diverso dal nuovo tesoriere: chiedi a un altro Amministratore o, se non ce n’è, entra con l’account di emergenza.');
             }
-            // Il tesoriere in carica si legge a riga bloccata: due passaggi avviati insieme partono dallo stesso uscente, e l'unicità di `in_corso` ne lascia passare uno.
-            $uscente = TesoriereInCarica::orderByDesc('id')->lockForUpdate()->first()
-                ?? throw self::rifiuta('nuovo_id', 'Nessun tesoriere in carica: prima lo indichi, poi avvii il passaggio.');
+            $uscente ??= throw self::rifiuta('nuovo_id', 'Nessun tesoriere in carica: prima lo indichi, poi avvii il passaggio.');
             if ($uscente->user_id === $nuovoId) {
                 throw self::rifiuta('nuovo_id', 'Il nuovo tesoriere è già il tesoriere in carica.');
             }
