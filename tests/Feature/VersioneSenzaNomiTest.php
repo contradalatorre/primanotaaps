@@ -16,6 +16,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -77,7 +78,7 @@ class VersioneSenzaNomiTest extends TestCase
         return $this->utenteCon($quale === 'esterno_tesoriere' ? 'Tesoriere' : 'Lettore esterno', [], ['esterno' => $quale !== 'interno']);
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('lettori')]
+    #[DataProvider('lettori')]
     public function test_chi_non_scrive_riceve_i_csv_senza_descrizione_ne_note_e_nessun_parametro_gli_da_i_nomi(string $quale): void
     {
         $lettore = $this->lettore($quale);
@@ -99,7 +100,7 @@ class VersioneSenzaNomiTest extends TestCase
         Mail::assertNothingSent(); // niente nomi, nessuna esportazione completa
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('lettori')]
+    #[DataProvider('lettori')]
     public function test_il_dettaglio_del_modello_d_per_chi_non_scrive_non_ha_la_descrizione(string $quale): void
     {
         $r = $this->scarica('/esercizi/2026/modello-d/xlsx', $this->lettore($quale));

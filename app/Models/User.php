@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -49,9 +50,9 @@ class User extends Authenticatable
     /**
      * A chi vanno gli avvisi sugli accessi: gli Amministratori attivi; se non ce n'è nessuno (è il caso del recupero) chi lo era e ha la scadenza passata.
      *
-     * @return \Illuminate\Support\Collection<int, string> gli indirizzi email
+     * @return Collection<int, string> gli indirizzi email
      */
-    public static function destinatariDegliAvvisi(): \Illuminate\Support\Collection
+    public static function destinatariDegliAvvisi(): Collection
     {
         $attivi = static::amministratoriAttivi()->pluck('email');
 
