@@ -15,6 +15,7 @@ use App\Models\DatiEsercizio;
 use App\Models\EsercizioStorico;
 use App\Models\ImpostazioniAssociazione;
 use App\Models\RegistroAccesso;
+use App\Models\TesoriereInCarica;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Str;
@@ -109,7 +110,7 @@ class EsportazioniController extends Controller
         }
 
         if ($formato === 'pdf') {
-            return $this->scarica($request, Pdf::crea($titolo, $intestazione, $sezioni, Tabelle::piede($anno, $ora, $situazione['numero'], $storico || $approvata !== null), $largo), 'application/pdf', $this->nome($prefisso, $anno, 'pdf', $impostazioni['denominazione'] ?? null, $suffisso));
+            return $this->scarica($request, Pdf::crea($titolo, $intestazione, $sezioni, Tabelle::piede($anno, $ora, $situazione['numero'], $storico || $approvata !== null, TesoriereInCarica::attuale()?->utente->name), $largo), 'application/pdf', $this->nome($prefisso, $anno, 'pdf', $impostazioni['denominazione'] ?? null, $suffisso));
         }
 
         $fogli = [$foglio => Tabelle::comeRighe($sezioni, $intestazione)];

@@ -57,6 +57,12 @@
                     <span class="voce-testo">Registro</span>
                 </a>
             @endcan
+            @if (\App\Consegne\Tesoreria::puoLeggere(auth()->user()))
+                <a href="{{ route('passaggio') }}" class="voce" @if (request()->routeIs('passaggio*')) aria-current="page" @endif>
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg>
+                    <span class="voce-testo">Consegne</span>
+                </a>
+            @endif
             @can('gestire_impostazioni')
                 <a href="{{ route('impostazioni') }}" class="voce" @if (request()->routeIs('impostazioni*')) aria-current="page" @endif>
                     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M14 5v4M8 15v4"/></svg>

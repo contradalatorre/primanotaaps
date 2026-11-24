@@ -24,6 +24,7 @@ use App\Http\Controllers\ManualeController;
 use App\Http\Controllers\MigrazioniController;
 use App\Http\Controllers\MovimentiController;
 use App\Http\Controllers\NoteController;
+use App\Http\Controllers\PassaggioController;
 use App\Http\Controllers\PreferenzeController;
 use App\Http\Controllers\RaccolteController;
 use App\Http\Controllers\RegistroController;
@@ -260,6 +261,28 @@ Route::middleware(['auth', VerificaAccountGoogle::class, ProvaMiddleware::class]
         Route::get('/impostazioni', [ImpostazioniController::class, 'index'])->name('impostazioni');
         Route::put('/impostazioni', [ImpostazioniController::class, 'salva'])->name('impostazioni.salva');
     });
+
+    // Il passaggio di consegne (#70): si legge con il permesso del registro o della storia (controllo nel controllore), si gestisce con `gestire_passaggio_consegne`.
+    Route::get('/passaggio-di-consegne', [PassaggioController::class, 'indice'])->name('passaggio');
+    Route::post('/tesoriere-in-carica', [PassaggioController::class, 'indica'])->middleware('can:gestire_passaggio_consegne')->name('tesoriere.indica');
+    Route::post('/passaggi', [PassaggioController::class, 'avvia'])->middleware('can:gestire_passaggio_consegne')->name('passaggio.avvia');
+    Route::get('/passaggi/{passaggio}', [PassaggioController::class, 'mostra'])->name('passaggio.mostra');
+    Route::post('/passaggi/{passaggio}/annullamento', [PassaggioController::class, 'annulla'])->middleware('can:gestire_passaggio_consegne')->name('passaggio.annulla');
+    // Le firme (#28) sono azioni delicate: `password.confirm:riautentica` per intero (il solo `password.confirm` cerca una rotta `password.confirm` e va in 500). Chi può firmare lo decide `Passaggi` a riga bloccata.
+    Route::middleware('password.confirm:riautentica')->group(function () {
+        Route::post('/passaggi/{passaggio}/consegna', [PassaggioController::class, 'consegna'])->name('passaggio.consegna');
+        Route::post('/passaggi/{passaggio}/presa-in-carico', [PassaggioController::class, 'prendiInCarico'])->name('passaggio.presa');
+    });
+    Route::post('/passaggi/{passaggio}/uscente', [PassaggioController::class, 'esito'])->middleware('can:gestire_passaggio_consegne')->name('passaggio.esito');
+    Route::post('/passaggi/{passaggio}/riserve', [PassaggioController::class, 'aggiungiRiserva'])->name('passaggio.riserva.aggiungi');
+    Route::post('/riserve/{riserva}/scioglimento', [PassaggioController::class, 'sciogliRiserva'])->where('riserva', '[0-9]+')->name('passaggio.riserva.scioglie');
+    Route::get('/passaggi/{passaggio}/istantanea.pdf', [PassaggioController::class, 'istantanea'])->name('passaggio.istantanea');
+    Route::post('/passaggi/{passaggio}/istantanea/drive', [PassaggioController::class, 'caricaSuDrive'])->middleware('can:gestire_passaggio_consegne')->name('passaggio.drive');
+    // Lettera ed elementi esterni: chi può farlo dipende dalla parte e dallo stato, quindi lo decide `Passaggi` a riga bloccata.
+    Route::put('/passaggi/{passaggio}/lettera', [PassaggioController::class, 'lettera'])->name('passaggio.lettera');
+    Route::put('/passaggi/{passaggio}/elementi/{elemento}', [PassaggioController::class, 'segnaElemento'])->where('elemento', '[0-9]+')->name('passaggio.elemento.segna');
+    Route::post('/passaggi/{passaggio}/elementi', [PassaggioController::class, 'aggiungiElemento'])->middleware('can:gestire_passaggio_consegne')->name('passaggio.elemento.aggiungi');
+    Route::delete('/passaggi/{passaggio}/elementi/{elemento}', [PassaggioController::class, 'togliElemento'])->where('elemento', '[0-9]+')->middleware('can:gestire_passaggio_consegne')->name('passaggio.elemento.togli');
 
     // Gestione di utenti, ruoli e assegnazioni (#35). Le scritture sono azioni delicate (#36): `password.confirm`
     // (timeout in config/auth.php, un'ora) manda a /riautentica chi ha l'ultimo accesso più vecchio.
