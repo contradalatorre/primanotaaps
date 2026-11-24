@@ -250,7 +250,7 @@ class EsercizioStoricoTest extends TestCase
         $this->utenteCon('Consigliere', [], ['name' => 'Giulia Bianchi']); // un nome del dizionario (gli utenti)
         $schede = ['Cassa' => [['Data', 'Descrizione', 'Nuova causale', 'Entrate', 'Uscite'],
             ['2025-03-01', 'Rimborso benzina a Giulia Bianchi', '-> Assicurazioni', null, 80.5],
-            ['2025-04-03', 'BONIFICO DA NERI LUCA PER QUOTA', '-> Assicurazioni', 30, null]]];
+            ['2025-04-03', 'BONIFICO DA NERI LUCA PER QUOTA', '-> Assicurazioni', null, 30]]];
         $url = $this->anteprimaUrl($this->carica($this->foglio('xlsx', $schede)));
 
         $this->actingAs($this->tesoriere)->post($url, ['saldo_cassa' => '120,00', 'saldo_depositi' => '530,00'])->assertSessionHas('ok');
