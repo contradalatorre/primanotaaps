@@ -11,6 +11,7 @@ use App\Models\Passaggio;
 use App\Models\Ruolo;
 use App\Models\TesoriereInCarica;
 use App\Models\User;
+use App\Permesso;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -190,7 +191,7 @@ class PassaggioPresaInCaricoTest extends TestCase
         $tesoriere = Ruolo::where('nome', 'Tesoriere')->first();
         $this->assertSame(['2027-03-31'], Assegnazione::where('user_id', $this->uscente->id)->where('ruolo_id', $tesoriere->id)->get()->map(fn ($a) => $a->scade_il->toDateString())->all());
         $this->travelTo('2027-04-01 10:00'); // finita la scadenza, l'accesso da Tesoriere non c'è più
-        $this->assertFalse($this->uscente->fresh()->puo(\App\Permesso::ImportareEConfermare));
+        $this->assertFalse($this->uscente->fresh()->puo(Permesso::ImportareEConfermare));
     }
 
     public function test_tesoriere_con_scadenza_scelta_dall_amministratore_e_non_nel_passato(): void

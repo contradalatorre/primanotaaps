@@ -4,6 +4,7 @@ namespace App\Consegne;
 
 use App\Drive;
 use App\DriveNonDisponibile;
+use App\Esercizio\Pdf;
 use App\Mail\PassaggioDiConsegne;
 use App\Mail\PromemoriaPassaggio;
 use App\Models\ImpostazioniAssociazione;
@@ -114,7 +115,7 @@ final class Avvisi
             'Da '.$passaggio->istantanea['passaggio']['uscente'].' a '.$passaggio->istantanea['passaggio']['nuovo'].' · presa in carico il '.$passaggio->preso_in_carico_il->format('d/m/Y'),
         ];
 
-        return \App\Esercizio\Pdf::crea('Passaggio di consegne', $intestazione, Sezioni::da($passaggio->istantanea, $passaggio), 'Istantanea del passaggio di consegne alla presa in carico del '.$passaggio->preso_in_carico_il->format('d/m/Y H:i'));
+        return Pdf::crea('Passaggio di consegne', $intestazione, Sezioni::da($passaggio->istantanea, $passaggio), 'Istantanea del passaggio di consegne alla presa in carico del '.$passaggio->preso_in_carico_il->format('d/m/Y H:i'));
     }
 
     /**

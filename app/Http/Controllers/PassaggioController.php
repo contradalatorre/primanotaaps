@@ -56,7 +56,9 @@ class PassaggioController extends Controller
         $nuovo = $utente->id === $passaggio->nuovo_id;
         $passaggio->load('uscente', 'nuovo', 'avviatoDa', 'elementi');
         // In corso la pagina è dal vivo; dopo la presa in carico è l'istantanea con le parti che cambiano riletta dal vivo; annullato non ha niente da mostrare.
-        $p = match ($passaggio->stato) { 'preso_in_carico' => array_replace($passaggio->istantanea, Pagina::situazione($passaggio)), 'annullato' => null, default => Pagina::completa($passaggio) };
+        $p = match ($passaggio->stato) {
+            'preso_in_carico' => array_replace($passaggio->istantanea, Pagina::situazione($passaggio)), 'annullato' => null, default => Pagina::completa($passaggio)
+        };
 
         // Le voci a cui legare una riserva: l'uscente prima della consegna solo la conta di una cassa, il nuovo dopo la consegna ogni voce della pagina.
         $voci = match (true) {
