@@ -44,7 +44,7 @@ class StatoSistemaController extends Controller
         }
         // L'esportazione contiene dati personali: come ogni esportazione fatta, finisce nel registro degli accessi.
         RegistroAccesso::registra('esportazione_backup', $request, $request->user());
-        AvvisoAmministratori::invia('esportazione completa', ['Chi: '.$request->user()->name.' ('.$request->user()->email.')', 'Un backup completo (database e CSV) caricato sul drive condiviso.', 'Da: '.($request->ip() ?? 'indirizzo sconosciuto'), 'Quando: '.now()->format('d/m/Y H:i')]);
+        AvvisoAmministratori::invia('esportazione completa', $request, $request->user(), ['Un backup completo (database e CSV) caricato sul drive condiviso.']);
 
         return redirect()->route('sistema')->with('ok', 'Backup caricato sul drive condiviso.');
     }

@@ -309,5 +309,5 @@ Il riquadro dell'Amministratore con la salute dell'app: ultimo backup, ultimo im
 _Avoid_: cruscotto, monitoraggio
 
 **Versione senza nomi**:
-Un'esportazione dei movimenti in cui le controparti persone fisiche sono sostituite dal loro tipo e mancano note e descrizione. È l'unica per chi non scrive (il Lettore esterno, un account esterno qualunque ruolo abbia); chi scrive riceve di serie quella con i nomi, e quella con i nomi è un'esportazione completa.
+Un'esportazione dei movimenti in cui le controparti persone fisiche sono sostituite dal loro tipo e mancano note e descrizione; dei giustificativi resta solo il numero. È l'unica per chi non scrive (il Lettore esterno, un account esterno qualunque ruolo abbia); chi scrive riceve di serie quella con i nomi, e quella con i nomi è un'esportazione completa.
 _Avoid_: versione anonima, export anonimizzato

@@ -4,6 +4,7 @@ namespace App\Mail;
 
 use App\Models\User;
 use App\Onboarding\Prova;
+use Illuminate\Http\Request;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
@@ -19,9 +20,14 @@ class AvvisoAmministratori extends Mailable
     /** @param  list<string>  $righe */
     public function __construct(public string $oggetto, public array $righe) {}
 
-    /** @param  list<string>  $righe */
-    public static function invia(string $oggetto, array $righe): void
+    /**
+     * Chi, da dove e quando le compone da sé; `$dettagli` sono le righe in più di quell'avviso.
+     *
+     * @param  list<string>  $dettagli
+     */
+    public static function invia(string $oggetto, Request $request, User $utente, array $dettagli = []): void
     {
+        $righe = ['Chi: '.$utente->name.' ('.$utente->email.')'.($utente->esterno ? ', account esterno' : ''), ...$dettagli, 'Da: '.($request->ip() ?? 'indirizzo sconosciuto'), 'Quando: '.now()->format('d/m/Y H:i')];
         // In prova (ADR 0003) nessuna email parte: gli utenti e le esportazioni sono finti.
         $destinatari = User::destinatariDegliAvvisi();
         if ($destinatari->isEmpty() || app(Prova::class)->attiva()) {

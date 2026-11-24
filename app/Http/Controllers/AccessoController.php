@@ -160,7 +160,7 @@ class AccessoController extends Controller
             return;
         }
         RegistroAccesso::registra('accesso.assegnazione_scaduta', $request, $utente);
-        AvvisoAmministratori::invia('accesso con assegnazione scaduta', ['Chi: '.$utente->name.' ('.$utente->email.')'.($utente->esterno ? ', account esterno' : ''), 'Da: '.($request->ip() ?? 'indirizzo sconosciuto'), 'Quando: '.now()->format('d/m/Y H:i')]);
+        AvvisoAmministratori::invia('accesso con assegnazione scaduta', $request, $utente);
     }
 
     /** L'esterno già riconosciuto dal google_id, oppure quello appena aggiunto (senza google_id) con questo indirizzo verificato. */

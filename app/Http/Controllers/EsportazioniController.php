@@ -158,7 +158,7 @@ class EsportazioniController extends Controller
         $evento = 'esportazione_'.strtolower($parti[0]).'_'.pathinfo($nome, PATHINFO_EXTENSION).'_'.$parti[1];
         RegistroAccesso::registra($evento.($conNomi === false ? '_senza_nomi' : ''), $request, $request->user());
         if ($conNomi) {
-            AvvisoAmministratori::invia('esportazione completa', ['Chi: '.$request->user()->name.' ('.$request->user()->email.')', 'File: '.$nome, 'Da: '.($request->ip() ?? 'indirizzo sconosciuto'), 'Quando: '.now()->format('d/m/Y H:i')]);
+            AvvisoAmministratori::invia('esportazione completa', $request, $request->user(), ['File: '.$nome]);
         }
 
         return response($contenuto, 200, ['Content-Type' => $tipo, 'Content-Disposition' => 'attachment; filename="'.$nome.'"']);

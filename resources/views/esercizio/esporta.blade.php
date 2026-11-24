@@ -6,4 +6,8 @@
     <a href="{{ route('esporta.'.$quale, ['anno' => $anno, 'formato' => 'xlsx'] + $query) }}" class="link">XLSX{{ $quale === 'modello-d' ? ' con il foglio Dettaglio' : '' }}</a> ·
     <a href="{{ route('esporta.elenco', ['anno' => $anno, 'tipo' => 'imputazioni'] + $query) }}" class="link">CSV delle imputazioni</a> ·
     <a href="{{ route('esporta.elenco', ['anno' => $anno, 'tipo' => 'movimenti']) }}" class="link">CSV dei movimenti</a>
+    @if (auth()->user()->scrive())
+        <br>Senza nomi, da dare a chi li chiede (soci, commercialista): <a href="{{ route('esporta.elenco', ['anno' => $anno, 'tipo' => 'imputazioni', 'senza_nomi' => 1] + $query) }}" class="link">CSV delle imputazioni</a> ·
+        <a href="{{ route('esporta.elenco', ['anno' => $anno, 'tipo' => 'movimenti', 'senza_nomi' => 1]) }}" class="link">CSV dei movimenti</a>
+    @endif
 </p>

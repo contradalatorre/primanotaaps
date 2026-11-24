@@ -170,4 +170,10 @@ class VersioneSenzaNomiTest extends TestCase
 
         $this->assertSame(1, RegistroAccesso::where('user_id', $this->amministratore->id)->where('evento', 'esportazione_autorizzati_pdf_2026')->count());
     }
+
+    public function test_chi_scrive_trova_il_link_alla_versione_senza_nomi_e_chi_non_scrive_no(): void
+    {
+        $this->actingAs($this->tesoriere)->get('/esercizi/2026/modello-d')->assertOk()->assertSee('senza_nomi=1', false);
+        $this->actingAs($this->lettore('esterno'))->get('/esercizi/2026/modello-d')->assertOk()->assertDontSee('senza_nomi=1', false);
+    }
 }
