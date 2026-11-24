@@ -168,6 +168,18 @@ class AccessoTest extends TestCase
         $this->assertGuest();
     }
 
+    public function test_senza_socialite_fake_il_ritorno_da_google_non_esce_dalla_rete(): void
+    {
+        // Con lo stato giusto Socialite passa dallo scambio del codice: è lì che il client Guzzle chiamerebbe Google (#88).
+        $this->withSession(['state' => 'stato-inventato'])->get(route('accesso.ritorno', ['state' => 'stato-inventato', 'code' => 'codice-inventato']))
+            ->assertRedirect(route('accesso'));
+
+        $this->assertGuest();
+        $this->assertCount(1, $this->richiesteGoogleNonSimulate);
+        $this->assertStringContainsString('POST https://oauth2.googleapis.com/token', $this->richiesteGoogleNonSimulate[0]);
+        $this->richiesteGoogleNonSimulate = []; // aspettata: altrimenti `tearDown` fa fallire il test
+    }
+
     public function test_la_sessione_dura_30_giorni_sul_dispositivo(): void
     {
         $this->googleCome();

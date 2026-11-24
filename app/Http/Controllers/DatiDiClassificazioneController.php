@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Area;
+use App\Esercizio\SchemaModelloD;
 use App\Models\Attivita;
 use App\Models\Imputazione;
 use App\Models\Iniziativa;
@@ -35,7 +36,7 @@ class DatiDiClassificazioneController extends Controller
             'attivita' => Attivita::orderBy('area')->orderBy('nome')->get(),
             'iniziative' => Iniziativa::with('predefiniti.attivita')->orderBy('nome')->get(),
             'tag' => Tag::orderBy('nome')->get(),
-            'voci' => DB::table('voci_modello_d')->where('esercizio', $esercizio)->get()->groupBy('tipologia_id'),
+            'voci' => DB::table('voci_modello_d')->where('esercizio', $esercizio)->get()->each(fn ($v) => $v->voce = SchemaModelloD::voceInTabella($v->area, $v->voce))->groupBy('tipologia_id'), // #91: in area C la tabella dice solo C1
         ]);
     }
 

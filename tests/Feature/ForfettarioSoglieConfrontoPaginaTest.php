@@ -10,6 +10,7 @@ use App\Models\Movimento;
 use App\Models\RigaFigurativa;
 use App\Models\Tipologia;
 use App\Models\User;
+use App\Models\VersioneEsercizio;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -135,6 +136,26 @@ class ForfettarioSoglieConfrontoPaginaTest extends TestCase
             ->assertSeeText('Dipendenti medi: 9 (limite superato)')
             ->assertSeeText('2 limiti superati su 3')->assertSeeText('Superati anche nell’esercizio prima: l’obbligo c’è.')
             ->assertDontSeeText('Dato mancante: l’attivo');
+    }
+
+    /** #91: dopo l'approvazione attivo e dipendenti si possono ancora correggere, ma le soglie dell'anno dopo restano quelle dell'approvazione (come entrate e confronto, #59). */
+    public function test_attivo_e_dipendenti_di_un_esercizio_approvato_sono_quelli_del_giorno_dell_approvazione(): void
+    {
+        foreach (['2025-04-01', '2024-04-01'] as $data) {
+            $this->imputa('entrata', 10_000_000, 'Quote associative', 'A', $data);
+        }
+        DatiEsercizio::create(['esercizio' => 2025, 'criterio_riparto' => 'ricavi', 'figurativi_dichiarati' => false, 'attivo' => 20_000_000, 'dipendenti_medi' => 9, 'stato' => 'approvato']);
+        DatiEsercizio::create(['esercizio' => 2024, 'criterio_riparto' => 'ricavi', 'figurativi_dichiarati' => false, 'attivo' => 20_000_000, 'dipendenti_medi' => 9]);
+        $istantanea = Verifiche::istantanea(2025);
+        $criterio = $istantanea['secondarieta']['confermato'] ?? $istantanea['secondarieta']['proposto'];
+        VersioneEsercizio::create([
+            'esercizio' => 2025, 'numero' => 1, 'approvata_il' => '2026-01-10', 'approvata_da' => $this->tesoriere->id, 'criterio_secondarieta' => $criterio,
+            'esito_secondarieta' => $istantanea['secondarieta']['criteri'][$criterio]['esito'], 'stato_2bis' => $istantanea['catena']['areaA']['stato'], 'istantanea' => $istantanea,
+        ]);
+
+        DatiEsercizio::where('esercizio', 2025)->update(['attivo' => 1_000_000, 'dipendenti_medi' => 2]); // corretto dopo l'approvazione
+
+        $this->pagina()->assertSeeText('Totale dell’attivo: 200.000,00 € (limite superato)')->assertSeeText('Dipendenti medi: 9 (limite superato)');
     }
 
     public function test_un_obbligo_nato_prima_non_cessa_con_un_solo_esercizio_sotto_i_limiti(): void

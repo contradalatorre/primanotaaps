@@ -295,6 +295,14 @@ class RendicontoAssembleaPaginaTest extends TestCase
             ->assertSeeText('Esercizio storico: senza movimenti non c’è il rendiconto per l’assemblea')->assertDontSeeText('Riepilogo per conto');
     }
 
+    public function test_con_tutte_le_imputazioni_senza_riga_la_pagina_non_dice_che_non_ce_ne_sono(): void
+    {
+        $this->imputa($this->cassa, 'uscita', 5000, '2026-06-02', 'Acquisti per la somministrazione', 'A', 'Festa della Torre', [], 'Lettera i (art. 5 CTS)');
+        \DB::table('voci_modello_d')->where('esercizio', 2026)->where('area', 'A')->where('tipologia_id', Tipologia::where('nome', 'Acquisti per la somministrazione')->value('id'))->delete();
+
+        $this->pagina()->assertDontSeeText('Nessuna imputazione nell’esercizio 2026')->assertSeeText('sono tutte negli avvisi qui sotto')->assertSeeText('senza voce Modello D');
+    }
+
     public function test_senza_movimenti_la_pagina_c_e_con_i_conti_e_i_link(): void
     {
         $pagina = $this->pagina();

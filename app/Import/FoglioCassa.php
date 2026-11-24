@@ -38,7 +38,11 @@ class FoglioCassa implements FormatoImport
     public function leggi(string $contenuto): Estratto
     {
         try {
-            $fogli = Foglio::leggi($contenuto, EsempiDalFoglio::eSchedaDellaCassa(...));
+            // Solo la prima scheda «Cassa»: le altre non servono, e una loro colonna oltre il tetto non deve rifiutare il file (#87).
+            $trovata = false;
+            $fogli = Foglio::leggi($contenuto, function (string $nome) use (&$trovata) {
+                return ! $trovata && EsempiDalFoglio::eSchedaDellaCassa($nome) && ($trovata = true);
+            });
         } catch (FoglioNonValido $e) {
             throw new EstrattoNonValido($e->getMessage());
         }

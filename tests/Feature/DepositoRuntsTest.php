@@ -270,6 +270,42 @@ class DepositoRuntsTest extends TestCase
         $this->assertSame(6, preg_match_all('/\/Subtype \/Link/', $pdf), "Solo i collegamenti interni dell'indice: titolo e pagina di ognuno dei tre documenti");
     }
 
+    /** #90, #91: l'mPDF del prospetto non fa richieste di rete, nemmeno per quello che la whitelist dei wrapper lascia passare. */
+    public function test_il_pdf_rifiuta_ogni_richiesta_remota(): void
+    {
+        $mpdf = Pdf::mpdf(false, true);
+        $fetcher = (new \ReflectionProperty($mpdf, 'assetFetcher'))->getValue($mpdf);
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('non fa richieste di rete');
+        $fetcher->fetchRemoteContent('//127.0.0.1:9/x.png');
+    }
+
+    /** #91: mPDF sostituisce {PAGENO}, {nbpg}, {nb} e {DATE …} in tutto il documento: nel testo libero si spezzano, nel piede restano. */
+    public function test_i_segnaposto_di_mpdf_nel_testo_libero_non_si_sostituiscono(): void
+    {
+        $libero = 'Fiera {PAGENO} di {nbpg}, {nb} il {DATE Y}';
+        $sezioni = [['titolo' => $libero, 'colonne' => [$libero], 'righe' => [['celle' => [$libero], 'grassetto' => false]]]];
+
+        $html = Pdf::html('T', [$libero], [], 'piede', [['titolo' => $libero, 'sezioni' => $sezioni]]);
+
+        foreach (['{PAGENO}', '{nbpg}', '{nb}', '{DATE Y}'] as $segnaposto) {
+            $this->assertStringNotContainsString($segnaposto, $html['intestazione'].$html['corpo']);
+        }
+        $this->assertStringContainsString('Pagina {PAGENO} di {nbpg}', $html['piede']);
+        $this->assertSame("Fiera {\u{200B}PAGENO} di {\u{200B}nbpg}, {\u{200B}nb} il {\u{200B}DATE Y}", Pdf::testo($libero));
+        $this->assertStringStartsWith('%PDF-', Pdf::deposito('T', [$libero], [['titolo' => $libero, 'sezioni' => $sezioni]], 'piede'));
+    }
+
+    /** #91: i metadati dicono «Fiera & C.», non «Fiera &amp; C.» (l'HTML del corpo non ha un `<title>` che mPDF rilegge già escapato). */
+    public function test_il_titolo_nei_metadati_del_pdf_non_e_escapato(): void
+    {
+        $pdf = Pdf::crea('Fiera & C. · 2026', ['Assoc'], [], 'p');
+
+        $this->assertSame(1, preg_match('/\/Title <([0-9A-F]+)>/i', $pdf, $m), 'Il titolo sta nei metadati come stringa esadecimale UTF-16');
+        $this->assertSame('Fiera & C. · 2026', mb_convert_encoding(hex2bin($m[1]), 'UTF-8', 'UTF-16'));
+    }
+
     public function test_il_nome_di_un_iniziativa_con_un_link_non_porta_un_uri_nel_pdf_scaricato(): void
     {
         $this->esercizio2026();

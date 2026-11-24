@@ -89,7 +89,7 @@ La natura di un'imputazione, indipendente dall'area (es. "Quote associative", "A
 _Avoid_: categoria, causale, nuova causale, sottovoce
 
 **Voce Modello D**:
-Una riga dello schema ministeriale del rendiconto per cassa (DM 5 marzo 2020), es. "A1) Entrate da quote associative e apporti dei fondatori"; per ogni imputazione è determinata dalla coppia area e tipologia, tranne in area C: la tabella dice solo «C1» e la voce vera (C1 o C2) la decide l'attività di raccolta, abituale o occasionale.
+Una riga dello schema ministeriale del rendiconto per cassa (DM 5 marzo 2020), es. "A1) Entrate da quote associative e apporti dei fondatori"; per ogni imputazione è determinata dalla coppia area e tipologia, tranne in area C: la tabella dice solo «C1» e la voce vera (C1 o C2) la decide l'attività di raccolta, abituale o occasionale. Vale per ogni tipologia dell'area C, anche l'IVA («Imposte») e gli investimenti («I…»): l'IVA di una raccolta occasionale finisce in C2 e non nella riga «Imposte» del manuale (§14), perché la voce C2 quadri con il rendiconto della raccolta (#61); eccezione voluta, da confermare con il commercialista.
 _Avoid_: voce rendiconto, macro voce
 
 **Natura commerciale**:

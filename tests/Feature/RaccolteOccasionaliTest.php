@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Classificazione;
 use App\Esercizio\Deposito;
 use App\Esercizio\Prospetto;
 use App\Esercizio\Raccolte;
@@ -15,6 +16,7 @@ use App\Models\Iniziativa;
 use App\Models\LiberalitaNonMonetaria;
 use App\Models\Movimento;
 use App\Models\RaccoltaOccasionale;
+use App\Models\Regola;
 use App\Models\Tipologia;
 use App\Models\User;
 use App\Models\VersioneEsercizio;
@@ -286,6 +288,37 @@ class RaccolteOccasionaliTest extends TestCase
         $this->assertSame('C2', $m->imputazioni()->sole()->voce());
     }
 
+    /** #91: una tipologia senza riga dello schema delle raccolte non finisce in C2 con la classificazione di un movimento (a mano, da regola, da conversione o da storico). */
+    public function test_una_tipologia_senza_riga_dello_schema_non_si_classifica_in_una_raccolta_occasionale(): void
+    {
+        $id = $this->senzaRiga('Materiale di comunicazione');
+        $m = Movimento::factory()->create(['conto_id' => $this->cassa->id, 'verso' => 'uscita', 'importo' => 3000, 'data' => '2026-05-10', 'inserito_da' => $this->tesoriere->id]);
+        $riga = fn (array $extra) => ['imputazioni' => [['tipologia_id' => $id, 'area' => 'C', 'iniziativa_id' => $this->notte->id] + $extra]];
+
+        $this->actingAs($this->tesoriere)->put("/movimenti/{$m->id}/classificazione", $riga(['attivita_id' => $this->occasionale()->id]))->assertSessionHasErrors('imputazioni.0.tipologia_id');
+        $this->assertSame(0, $m->imputazioni()->count());
+        // La stessa tipologia in una raccolta abituale (C1) non ha bisogno della riga.
+        $this->actingAs($this->tesoriere)->put("/movimenti/{$m->id}/classificazione", $riga(['attivita_id' => Attivita::where('raccolta', 'abituale')->value('id')]))->assertSessionHasNoErrors();
+
+        // Le regole non propongono: la stessa combinazione per `Classificazione::imputazioniDellaRegola` non esce.
+        $regola = Regola::create(['nome' => 'Materiale della notte', 'posizione' => 1, 'tipologia_id' => $id, 'iniziativa_id' => $this->notte->id, 'area' => 'C', 'attivita_id' => $this->occasionale()->id]);
+        $altro = Movimento::factory()->create(['conto_id' => $this->cassa->id, 'verso' => 'uscita', 'importo' => 1000, 'data' => '2026-05-11', 'inserito_da' => $this->tesoriere->id]);
+        $this->assertNull(Classificazione::imputazioniDellaRegola($altro, $regola));
+        DB::table('righe_raccolta')->insert(['esercizio' => 2026, 'tipologia_id' => $id, 'riga' => 'oneri_promozionali']);
+        $this->assertNotNull(Classificazione::imputazioniDellaRegola($altro, $regola->fresh()));
+    }
+
+    /** #91: la tabella delle voci non dice mai «C2» in area C, nemmeno per un dato di prima della correzione (#89): la voce vera la decide l'attività. */
+    public function test_la_pagina_delle_voci_non_mostra_c2_in_area_c(): void
+    {
+        $liberali = Tipologia::where('nome', 'Erogazioni liberali')->firstOrFail();
+        DB::table('voci_modello_d')->where(['esercizio' => 2026, 'area' => 'C', 'tipologia_id' => $liberali->id])->update(['voce' => 'C2']);
+        $amministratore = $this->utenteCon('Amministratore');
+
+        $this->actingAs($amministratore)->get('/classificazione?esercizio=2026')->assertOk()->assertSee('area C → C1')->assertDontSee('area C → C2');
+        $this->come($amministratore)->get('/riclassificazione?esercizio=2026')->assertOk()->assertSee('area C → C1')->assertDontSee('area C → C2');
+    }
+
     public function test_il_tipo_di_raccolta_si_sceglie_alla_creazione_di_un_attivita_in_area_c_e_non_cambia(): void
     {
         $this->actingAs($this->tesoriere)->post('/classificazione/attivita', ['area' => 'C', 'nome' => 'Cassetta delle offerte'])->assertSessionHasErrors('raccolta');
@@ -540,9 +573,12 @@ class RaccolteOccasionaliTest extends TestCase
         $this->assertTrue(Raccolte::calcola(2026)['quadratura']['quadra']);
         $this->assertDatabaseHas('registro_modifiche', ['oggetto_tipo' => 'esercizio', 'oggetto_id' => 2026, 'azione' => 'riga_raccolta_impostata', 'user_id' => $this->tesoriere->id]);
 
-        // Una riga si cambia, e si toglie lasciando vuoto.
+        // Una riga si cambia, e si toglie lasciando vuoto, ma non finché una raccolta occasionale la usa: come la tabella delle voci (#91).
         $this->come($this->tesoriere)->put('/esercizi/2026/raccolte/righe/'.$id, ['riga' => 'altri_oneri'])->assertSessionHasNoErrors();
         $this->assertSame('altri_oneri', DB::table('righe_raccolta')->where(['esercizio' => 2026, 'tipologia_id' => $id])->value('riga'));
+        $this->come($this->tesoriere)->put('/esercizi/2026/raccolte/righe/'.$id, ['riga' => ''])->assertSessionHasErrors('riga');
+        $this->assertSame('altri_oneri', DB::table('righe_raccolta')->where(['esercizio' => 2026, 'tipologia_id' => $id])->value('riga'));
+        $id = DB::table('righe_raccolta')->where('esercizio', 2026)->whereNotIn('tipologia_id', Tipologia::whereIn('nome', ['Erogazioni liberali', 'Materiale di comunicazione'])->pluck('id'))->value('tipologia_id');
         $this->come($this->tesoriere)->put('/esercizi/2026/raccolte/righe/'.$id, ['riga' => ''])->assertSessionHasNoErrors();
         $this->assertDatabaseMissing('righe_raccolta', ['esercizio' => 2026, 'tipologia_id' => $id]);
         $this->assertDatabaseHas('registro_modifiche', ['oggetto_tipo' => 'esercizio', 'oggetto_id' => 2026, 'azione' => 'riga_raccolta_tolta']);
