@@ -84,7 +84,7 @@ class PassaggioController extends Controller
                 'consegna_al_posto' => $passaggio->stato === 'avviato' && $amministratore && ! $uscente && ! $nuovo,
                 'presa' => $passaggio->stato === 'consegnato' && $nuovo,
                 'esito' => $passaggio->inCorso() && $amministratore,
-                'scioglie' => $passaggio->stato === 'preso_in_carico' && TesoriereInCarica::attuale()?->user_id === $utente->id,
+                'scioglie' => $passaggio->stato === 'preso_in_carico' && Passaggi::inCarica($utente),
                 'annulla' => $passaggio->inCorso() && $amministratore,
                 'drive' => $passaggio->stato === 'preso_in_carico' && $utente->can('gestire_passaggio_consegne') && $passaggio->drive_id === null,
             ],

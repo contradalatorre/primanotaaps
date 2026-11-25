@@ -318,6 +318,18 @@ class PassaggioPresaInCaricoTest extends TestCase
         $this->assertNull($riserva->fresh()->sciolta_il);
     }
 
+    public function test_senza_piu_assegnazioni_il_tesoriere_in_carica_non_segna_gli_elementi(): void
+    {
+        $this->presoInCaricoConUnaRiserva();
+        $paypal = $this->passaggio->elementi()->where('nome', 'PayPal')->firstOrFail();
+        $this->actingAs($this->nuovo)->get(route('passaggio.mostra', $this->passaggio))->assertOk();
+        $this->nuovo->assegnazioni()->delete();
+
+        $this->actingAs($this->nuovo)->put(route('passaggio.elemento.segna', [$this->passaggio, $paypal->id]), ['stato' => 'passato'])->assertForbidden();
+
+        $this->assertSame('in_sospeso', $paypal->fresh()->stato);
+    }
+
     /** A→B con una riserva, poi B→C: la riserva di B è ancora aperta, e a scioglierla è C, il tesoriere in carica di adesso. */
     public function test_una_riserva_orfana_dopo_un_secondo_passaggio_la_scioglie_il_tesoriere_in_carica_di_adesso(): void
     {

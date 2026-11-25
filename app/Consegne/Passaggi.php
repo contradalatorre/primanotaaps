@@ -227,8 +227,7 @@ final class Passaggi
 
         return self::sottoBlocco($da, $passaggio, function (Passaggio $passaggio) use ($da, $riserva, $nota) {
             // A riga bloccata, come `avvia`: una presa in carico che arriva insieme aspetta qui.
-            $inCarica = TesoriereInCarica::orderByDesc('id')->lockForUpdate()->first();
-            abort_unless($inCarica?->user_id === $da->id && $da->puo(Permesso::Vedere) && $passaggio->stato === 'preso_in_carico', 403);
+            abort_unless(self::inCarica($da, true) && $passaggio->stato === 'preso_in_carico', 403);
             $riserva = $passaggio->riserve()->lockForUpdate()->findOrFail($riserva->id);
             if ($riserva->sciolta_il !== null) {
                 throw self::rifiuta('riserva', 'La riserva è già sciolta.');
@@ -374,13 +373,25 @@ final class Passaggi
     }
 
     /** Chi segna lo stato di un elemento esterno: le parti e chi gestisce il passaggio; dopo la presa in carico il tesoriere in carica di adesso e chi gestisce, l'uscente non più. */
-    public static function puoSegnare(User $utente, Passaggio $passaggio): bool
+    public static function puoSegnare(User $utente, Passaggio $passaggio, bool $bloccando = false): bool
     {
         return match ($passaggio->stato) {
             'avviato', 'consegnato' => self::parte($utente, $passaggio->uscente_id) || self::parte($utente, $passaggio->nuovo_id) || $utente->puo(Permesso::GestirePassaggioConsegne),
-            'preso_in_carico' => TesoriereInCarica::attuale()?->user_id === $utente->id || $utente->puo(Permesso::GestirePassaggioConsegne),
+            // A riga bloccata (`bloccando`, dentro `segnaElemento`) come `sciogliRiserva`: una presa in carico che arriva insieme aspetta qui.
+            'preso_in_carico' => self::inCarica($utente, $bloccando) || $utente->puo(Permesso::GestirePassaggioConsegne),
             default => false,
         };
+    }
+
+    /** Il tesoriere in carica di adesso, se ha ancora l'accesso. */
+    public static function inCarica(User $utente, bool $bloccando = false): bool
+    {
+        $riga = TesoriereInCarica::orderByDesc('id');
+        if ($bloccando) {
+            $riga->lockForUpdate();
+        }
+
+        return $riga->first()?->user_id === $utente->id && $utente->puo(Permesso::Vedere);
     }
 
     /** Chi è una delle parti e ha ancora l'accesso: una revoca arrivata dopo l'avvio vale (le assegnazioni si rileggono a riga bloccata, `sottoBlocco`). */
@@ -403,7 +414,7 @@ final class Passaggi
     public static function segnaElemento(User $da, Passaggio $passaggio, int $elementoId, string $stato, ?string $nota): PassaggioElemento
     {
         return self::sottoBlocco($da, $passaggio, function (Passaggio $passaggio) use ($da, $elementoId, $stato, $nota) {
-            abort_unless(self::puoSegnare($da, $passaggio), 403);
+            abort_unless(self::puoSegnare($da, $passaggio, true), 403);
             if (! array_key_exists($stato, Passaggio::STATI_ELEMENTO)) {
                 throw self::rifiuta('stato', 'Lo stato è passato, non serve o in sospeso.');
             }
