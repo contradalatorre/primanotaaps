@@ -10,6 +10,7 @@ use App\Models\Conto;
 use App\Models\DatiEsercizio;
 use App\Models\DestinazioneAvanzo;
 use App\Models\EsercizioStorico;
+use App\Models\Giroconto;
 use App\Models\ImpostazioniAssociazione;
 use App\Models\Imputazione;
 use App\Models\Iniziativa;
@@ -212,13 +213,28 @@ class DepositoRuntsTest extends TestCase
         $this->assertStringNotContainsString('<tocpagebreak', $prospetto);
     }
 
-    public function test_una_versione_approvata_con_il_modello_d_che_non_quadra_non_produce_il_pdf_di_deposito(): void
+    public function test_un_giroconto_a_cavallo_d_anno_si_approva_e_si_deposita_con_l_avviso(): void
+    {
+        $this->esercizio2026();
+        $banca = Conto::factory()->create(['nome' => 'Banca', 'tipo' => 'banca', 'riga_modello_d' => 'depositi', 'aperto_il' => '2026-01-01', 'saldo_iniziale' => 100000]);
+        $uscita = Movimento::factory()->create(['conto_id' => $banca->id, 'verso' => 'uscita', 'importo' => 20000, 'data' => '2026-12-31', 'inserito_da' => $this->tesoriere->id, 'stato' => 'confermato']);
+        $entrata = Movimento::factory()->create(['conto_id' => $this->cassa->id, 'verso' => 'entrata', 'importo' => 20000, 'data' => '2027-01-02', 'inserito_da' => $this->tesoriere->id, 'stato' => 'confermato']);
+        Giroconto::create(['uscita_id' => $uscita->id, 'entrata_id' => $entrata->id, 'regola' => 'prova', 'confermato_da' => $this->tesoriere->id, 'confermato_il' => now()]);
+
+        $this->approva();
+        $this->come($this->tesoriere)->get('/esercizi/2026/deposito.pdf')->assertOk();
+        $this->deposita('2027-04-20')->assertSessionHasNoErrors();
+
+        $this->assertSame('depositato', DatiEsercizio::per(2026)->stato);
+    }
+
+    public function test_una_versione_approvata_con_imputazioni_fuori_dal_prospetto_non_produce_il_pdf_di_deposito(): void
     {
         $this->esercizio2026();
         $this->approva();
         $versione = VersioneEsercizio::where('esercizio', 2026)->sole();
         $istantanea = $versione->istantanea;
-        $istantanea['modello_d']['quadratura'] = ['differenza' => 500, 'quadra' => false]; // approvata prima di #91
+        $istantanea['modello_d']['anomalie'] = ['2 imputazioni di uscite sono senza voce Modello D']; // approvata prima di #91
         $versione->forceFill(['istantanea' => $istantanea])->save();
 
         $this->come($this->tesoriere)->get('/esercizi/2026/deposito.pdf')->assertStatus(422);

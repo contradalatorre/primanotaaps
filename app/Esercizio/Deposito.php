@@ -126,8 +126,8 @@ final class Deposito
     public static function pdf(array $istantanea): string
     {
         abort_unless(($istantanea['prospetti']['raccolte']['bloccanti'] ?? []) === [], 422, 'Le raccolte fondi occasionali non sono pronte per il deposito: '.implode(' ', $istantanea['prospetti']['raccolte']['bloccanti'] ?? []));
-        // Lo stesso rifiuto dell'approvazione (#91): una versione approvata prima di quel controllo, con il Modello D che non quadra, va riaperta e corretta.
-        abort_unless(($avvisi = Tabelle::avvisiModelloD($istantanea['prospetti']['modello_d'])) === [], 422, 'Il Modello D approvato non è pronto per il deposito: '.implode(' ', $avvisi).' Riapri l’esercizio, correggi e approva di nuovo.');
+        // Lo stesso rifiuto dell'approvazione (#91): una versione approvata prima di quel controllo, con imputazioni fuori dal prospetto, va riaperta e corretta.
+        abort_unless(($anomalie = $istantanea['prospetti']['modello_d']['anomalie']) === [], 422, 'Il Modello D approvato non è pronto per il deposito: '.implode(' ', $anomalie).' Riapri l’esercizio, correggi e approva di nuovo.');
         $anno = $istantanea['esercizio'];
         $impostazioni = $istantanea['impostazioni'];
         $approvazione = 'Approvato il '.Carbon::parse($istantanea['approvata_il'])->format('d/m/Y').' · versione '.$istantanea['versione'];
@@ -163,9 +163,9 @@ final class Deposito
                 self::rifiuta('data', "La data dell'invio va dall'approvazione ({$versione->approvata_il->format('d/m/Y')}) a oggi.");
             }
 
-            // Come l'approvazione e il PDF (#91): una versione approvata prima di quel controllo, con il Modello D che non quadra, non si deposita; si riapre e si corregge.
-            if (($avvisi = Tabelle::avvisiModelloD($versione->istantanea['modello_d'])) !== []) {
-                self::rifiuta('modello_d', 'Il Modello D approvato non è pronto per il deposito: '.implode(' ', $avvisi).' Riapri l’esercizio, correggi e approva di nuovo.');
+            // Come l'approvazione e il PDF (#91): una versione approvata prima di quel controllo, con imputazioni fuori dal prospetto, non si deposita; si riapre e si corregge.
+            if (($anomalie = $versione->istantanea['modello_d']['anomalie']) !== []) {
+                self::rifiuta('modello_d', 'Il Modello D approvato non è pronto per il deposito: '.implode(' ', $anomalie).' Riapri l’esercizio, correggi e approva di nuovo.');
             }
 
             // Il PDF firmato e inviato porta «da inserire» al loro posto, e dopo il deposito non si rifà.

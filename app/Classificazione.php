@@ -394,7 +394,7 @@ final class Classificazione
             if ($tipologiaId !== null && $attivitaId !== null && $area === Area::C && ! isset($errori[$chiave('tipologia_id')]) && ! isset($errori[$chiave('attivita_id')])
                 && Attivita::find($attivitaId)?->raccolta === 'occasionale'
                 && ! $esistenti->contains(fn (Imputazione $e) => $e->tipologia_id === $tipologiaId && $e->attivita_id === $attivitaId && $e->area === Area::C)
-                && ! DB::table('righe_raccolta')->where(['esercizio' => $esercizio, 'tipologia_id' => $tipologiaId])->exists()) {
+                && ! DB::table('righe_raccolta')->where(['esercizio' => $esercizio, 'tipologia_id' => $tipologiaId])->lockForUpdate()->exists()) { // con blocco, dopo quello del movimento: l'ordine di `Raccolte::impostaRiga`
                 $errori[$chiave('tipologia_id')] = "La tipologia «{$tipologia->nome}» non ha una riga dello schema delle raccolte fondi occasionali per il $esercizio: la si imposta dalla pagina «Righe delle raccolte» (dalle raccolte fondi occasionali).";
             }
 

@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Esercizio\Approvazione;
 use App\Esercizio\Deposito;
 use App\Esercizio\Prospetto;
-use App\Esercizio\Tabelle;
 use App\Esercizio\Verifiche;
 use App\Models\DatiEsercizio;
 use App\Models\EsercizioStorico;
@@ -15,21 +14,24 @@ use Illuminate\Http\Request;
 
 /**
  * Approvazione e riapertura dell'esercizio (#59). La pagina la vede chi ha `vedere`; approvare è di `gestire_esercizio`, riaprire di `riaprire_esercizio`
- * (l'Amministratore), entrambe azioni delicate: dietro `password.confirm:riautentica` (#36). L'elenco di controllo informa e non blocca; l'approvazione si ferma solo se il Modello D non quadra o le raccolte non sono pronte (#91).
+ * (l'Amministratore), entrambe azioni delicate: dietro `password.confirm:riautentica` (#36). L'elenco di controllo informa e non blocca; l'approvazione si ferma solo se il Modello D ha imputazioni fuori dal prospetto o le raccolte non sono pronte (#91).
  */
 class ApprovazioneController extends Controller
 {
     public function pagina(int $anno)
     {
         $dati = DatiEsercizio::per($anno);
+        $storico = EsercizioStorico::where('esercizio', $anno)->exists();
+        $modelloD = $dati->approvato() || $storico ? null : Prospetto::modelloD($anno); // dalle sole imputazioni confermate, come `Approvazione::approva`
 
         return view('esercizio.approvazione', [
             'anno' => $anno,
             'dati' => $dati,
-            'storico' => EsercizioStorico::where('esercizio', $anno)->exists(),
-            'controllo' => Prospetto::impedimenti($anno),
-            // Quel che l'approvazione rifiuta (#91): lo stesso controllo di `Approvazione::approva`, dalle sole imputazioni confermate.
-            'bloccanti' => $dati->approvato() || EsercizioStorico::where('esercizio', $anno)->exists() ? [] : Tabelle::avvisiModelloD(Prospetto::modelloD($anno)),
+            'storico' => $storico,
+            // Con l'avviso sulla quadratura, che informa e non blocca (#91).
+            'controllo' => [...Prospetto::impedimenti($anno), ...($modelloD === null ? [] : Prospetto::avvisiQuadratura($anno, $modelloD))],
+            // Quel che l'approvazione rifiuta (#91): le imputazioni fuori dal prospetto.
+            'bloccanti' => $modelloD['anomalie'] ?? [],
             // La chiusura per riga del Modello D (cassa, depositi): sono i saldi iniziali dell'esercizio dopo, che il Modello D calcola dai conti.
             'chiusura' => collect(Prospetto::saldi($anno))->groupBy('riga')->map(fn ($saldi) => $saldi->sum('finale'))->sortKeys()->all(),
             's' => Verifiche::secondarieta($anno),

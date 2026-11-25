@@ -82,20 +82,21 @@ final class Tabelle
     }
 
     /**
-     * Ciò che dice che il Modello D non è pronto: le imputazioni che non sanno dove stare nel prospetto e, se non è storico, la quadratura che non torna. Lo stampano il
-     * prospetto provvisorio e la pagina; l'approvazione e il PDF di deposito lo rifiutano (#91).
+     * Ciò che dice che il Modello D non è pronto: le imputazioni che non sanno dove stare nel prospetto (`anomalie`: l'approvazione e il deposito le rifiutano, #91) e,
+     * se non è storico, la quadratura che non torna (`avvisoQuadratura`: si dice e non blocca). Lo stampano il prospetto provvisorio e la pagina.
      *
      * @return list<string>
      */
     public static function avvisiModelloD(array $m, bool $storico = false): array
     {
-        $avvisi = $m['anomalie'];
-        if (! $storico && ! $m['quadratura']['quadra']) {
-            $avvisi[] = 'Non quadra: la liquidità è passata da '.Euro::formatta($m['liquidita']['iniziale']).' € a '.Euro::formatta($m['liquidita']['totale']).' €, ma l’avanzo complessivo è '
-                .Euro::formatta($m['avanzoComplessivo']['importo']).' € (differenza di '.Euro::formatta($m['quadratura']['differenza']).' €).';
-        }
+        return [...$m['anomalie'], ...($storico ? [] : array_filter([self::avvisoQuadratura($m)]))];
+    }
 
-        return $avvisi;
+    /** Il Modello D che non quadra con la liquidità, o null. Non blocca l'approvazione: un giroconto a cavallo d'anno non si può correggere (#91). */
+    public static function avvisoQuadratura(array $m): ?string
+    {
+        return $m['quadratura']['quadra'] ? null : 'Non quadra: la liquidità è passata da '.Euro::formatta($m['liquidita']['iniziale']).' € a '.Euro::formatta($m['liquidita']['totale']).' €, ma l’avanzo complessivo è '
+            .Euro::formatta($m['avanzoComplessivo']['importo']).' € (differenza di '.Euro::formatta($m['quadratura']['differenza']).' €).';
     }
 
     /**
