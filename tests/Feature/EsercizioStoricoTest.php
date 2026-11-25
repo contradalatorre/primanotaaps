@@ -16,9 +16,11 @@ use App\Models\RegistroModifica;
 use App\Models\Tag;
 use App\Models\Tipologia;
 use App\Models\User;
+use App\Regole;
 use App\Storico;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Tests\FogliInventati;
 use Tests\TestCase;
@@ -312,6 +314,38 @@ class EsercizioStoricoTest extends TestCase
             'descrizione' => 'BONIFICO DA NERI LUCA PER QUOTA', 'causale' => 'BONIFICO DA NERI LUCA', 'stato' => 'da_classificare']);
 
         $this->assertTrue(Storico::migliore(Storico::archivio(), $movimento)?->esempio?->is($esempio) ?? false);
+    }
+
+    public function test_le_parole_delle_formule_bancarie_non_fanno_somigliare_un_esempio_a_qualunque_bonifico_a_una_persona(): void
+    {
+        $this->assertSame([], Storico::parole('BONIFICO A FAVORE DI ORDINANTE ORD MITTENTE MITT BENEFICIARIO BENEF FAV [nome]'));
+
+        EsempioClassificazione::create([
+            'verso' => 'uscita', 'causale' => null, 'descrizione' => 'BONIFICO A FAVORE DI [nome]', 'data' => '2025-03-01',
+            'tipologia_id' => Tipologia::where('nome', 'Assicurazioni')->value('id'), 'area' => 'E',
+        ]);
+        $cassa = Conto::factory()->create(['aperto_il' => '2026-01-01', 'saldo_iniziale' => 0]);
+        $movimento = Movimento::factory()->create(['conto_id' => $cassa->id, 'verso' => 'uscita', 'importo' => 3000, 'data' => '2026-03-02',
+            'descrizione' => 'BONIFICO A FAVORE DI NERI LUCA', 'causale' => null, 'stato' => 'da_classificare']);
+
+        $this->assertNull(Storico::migliore(Storico::archivio(), $movimento));
+    }
+
+    public function test_il_dizionario_degli_utenti_si_costruisce_una_volta_per_esecuzione(): void
+    {
+        $this->utenteCon('Consigliere', [], ['name' => 'Giulia Bianchi']);
+        EsempioClassificazione::create([
+            'verso' => 'uscita', 'causale' => null, 'descrizione' => 'Bolletta luce', 'data' => '2025-03-01',
+            'tipologia_id' => Tipologia::where('nome', 'Assicurazioni')->value('id'), 'area' => 'E',
+        ]);
+        $cassa = Conto::factory()->create(['aperto_il' => '2026-01-01', 'saldo_iniziale' => 0]);
+        $movimenti = Movimento::factory()->count(3)->create(['conto_id' => $cassa->id, 'verso' => 'uscita', 'importo' => 3000, 'data' => '2026-03-02',
+            'descrizione' => 'Altro pagamento', 'causale' => null, 'stato' => 'da_classificare']);
+
+        DB::enableQueryLog();
+        Regole::applicaAiNuovi($this->tesoriere, $movimenti);
+
+        $this->assertCount(1, array_filter(DB::getQueryLog(), fn ($q) => str_contains($q['query'], 'from `users`') && str_contains($q['query'], '`name`')));
     }
 
     public function test_la_tabella_di_conversione_e_quella_del_repo(): void

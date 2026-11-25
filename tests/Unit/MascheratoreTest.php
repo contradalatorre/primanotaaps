@@ -37,6 +37,15 @@ class MascheratoreTest extends TestCase
         yield 'due nomi e cognome con particella' => ['BONIFICO DA MARIA LUISA DE ROSSI', 'BONIFICO DA [nome]'];
         yield 'particella minuscola' => ['Bonifico da Maria Luisa de Rossi per cena', 'Bonifico da [nome] per cena'];
         yield 'due persone unite da E' => ['BONIFICO DA ROSSI MARIO E BIANCHI LUCA', 'BONIFICO DA [nome] E [nome]'];
+        yield 'persona del dizionario e un altro dopo E' => ['BONIFICO DA BIANCHI GIULIA E ROSSI MARIO', 'BONIFICO DA [nome] E [nome]'];
+        yield 'persona del dizionario e un secondo nome' => ['BONIFICO DA BIANCHI GIULIA MARIA', 'BONIFICO DA [nome]'];
+        yield 'una persona del dizionario e due altre' => ['BONIFICO DA GIULIA BIANCHI E ROSSI MARIO E VERDI ANNA', 'BONIFICO DA [nome] E [nome] E [nome]'];
+        yield 'tre persone unite da E e &' => ['BONIFICO DA ROSSI MARIO E BIANCHI LUCA & VERDI ANNA', 'BONIFICO DA [nome] E [nome] & [nome]'];
+        yield 'cinque parole di nome' => ['Bonifico da Maria Luisa Anna de Rossi Neri per cena', 'Bonifico da [nome] per cena'];
+        yield 'causale dopo il nome, tutto maiuscolo' => ['BONIFICO DA ROSSI MARIO QUOTA SOCIALE', 'BONIFICO DA [nome] QUOTA SOCIALE'];
+        yield 'rimborso dopo il nome' => ['BONIFICO A FAVORE DI ROSSI MARIO RIMBORSO SPESE CENA', 'BONIFICO A FAVORE DI [nome] RIMBORSO SPESE CENA'];
+        yield 'cena dopo il nome' => ['ORD. NERI LUCA CENA SOCIALE', 'ORD. [nome] CENA SOCIALE'];
+        yield 'un ente con un luogo' => ['Bonifico da Pro Loco di Siena', 'Bonifico da Pro Loco di Siena'];
         yield 'una persona e un ente' => ['BONIFICO DA ROSSI MARIO E ACME SRL', 'BONIFICO DA [nome] E ACME SRL'];
 
         // il «da» nudo non è una formula: aziende e parole comuni restano (#65, revisione)

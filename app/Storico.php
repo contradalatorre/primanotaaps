@@ -39,7 +39,9 @@ final class Storico
      * Le parole che negli estratti Crédit Agricole non dicono chi è la controparte: senza, due negozi con la stessa
      * carta sembrerebbero simili. shortcut: l'elenco è quello dei formati visti finora, da allungare con i nuovi (PayPal, Satispay).
      */
-    private const GENERICHE = ['carta', 'debit', 'visa', 'ord', 'descr', 'operazione', 'sct', 'sdd', 'bonifico', 'giroconto', 'del', 'dei', 'per', 'srl', 'spa', 'snc'];
+    private const GENERICHE = ['carta', 'debit', 'visa', 'ord', 'descr', 'operazione', 'sct', 'sdd', 'bonifico', 'giroconto', 'del', 'dei', 'per', 'srl', 'spa', 'snc',
+        // le formule bancarie che il mascheratore (#65) lascia attorno a «[nome]»: da sole farebbero somigliare ogni bonifico a una persona
+        'favore', 'ordinante', 'mittente', 'mitt', 'beneficiario', 'benef', 'fav'];
 
     /**
      * I casi da cui imparare: i movimenti confermati con una sola imputazione e gli esempi senza movimento.
@@ -53,8 +55,12 @@ final class Storico
             ->concat(EsempioClassificazione::all()->map(fn (EsempioClassificazione $e) => Precedente::daEsempio($e)))->values();
     }
 
-    /** Il precedente più simile (a parità il più recente) tra quelli abbastanza simili, o null. */
-    public static function migliore(Collection $archivio, Movimento $movimento): ?Precedente
+    /**
+     * Il precedente più simile (a parità il più recente) tra quelli abbastanza simili, o null.
+     *
+     * @param  ?Mascheratore  $mascheratore  chi chiama per molti movimenti lo costruisce una volta (`Mascheratore::degliUtenti()`); se manca lo si fa qui, alla prima necessità
+     */
+    public static function migliore(Collection $archivio, Movimento $movimento, ?Mascheratore $mascheratore = null): ?Precedente
     {
         $parole = self::parole($movimento->descrizione);
         $causale = self::causale($movimento->causale);
@@ -67,8 +73,8 @@ final class Storico
                 continue;
             }
             if ($p->esempio) {
-                $mascherati ??= (function () use ($movimento) {
-                    $mascheratore = Mascheratore::degliUtenti();
+                $mascherati ??= (function () use ($movimento, &$mascheratore) {
+                    $mascheratore ??= Mascheratore::degliUtenti();
 
                     return [self::parole($mascheratore->maschera($movimento->descrizione)), self::causale($mascheratore->maschera((string) $movimento->causale))];
                 })();

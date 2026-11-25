@@ -18,17 +18,28 @@ final class Mascheratore
     /** Solo formule bancarie specifiche: un «da» nudo prenderebbe aziende e parole comuni («POS DA AMAZON», «PRELIEVO DA ATM»). Il punto e i due punti dopo ORD/MITT. sono facoltativi («ORD: …» nell'estratto). */
     private const FORMULE = '(?<![\p{L}])(?i:a\s+favore\s+di|a\s+fav|ordinante|ord|mittente|mitt|benef|beneficiario|bonifico\s+da)\.?(?![\p{L}])[:\s]+';
 
-    /** Un nome dopo una formula: parola con la maiuscola, iniziale con il punto o sigla a punti (S.n.c.). */
-    private const PAROLA = '\p{Lu}(?:\.\p{L})+\.?|\p{Lu}\.|\p{Lu}[\p{L}\'’]+';
+    /** Un nome dopo una formula: parola con la maiuscola, iniziale con il punto, sigla a punti (S.n.c.), o un «[nome]» già messo dal dizionario (che gira prima delle formule): per la formula è una parola come le altre. */
+    private const PAROLA = '\[nome\]|\p{Lu}(?:\.\p{L})+\.?|\p{Lu}\.|\p{Lu}[\p{L}\'’]+';
 
-    /** Una persona: fino a quattro parole, con le particelle minuscole in mezzo («Maria Luisa de Rossi»). */
-    private const PERSONA = '(?:'.self::PAROLA.')(?:\s+(?:(?:de|del|della|dei|degli|di|van|von|la|lo)\s+)?(?:'.self::PAROLA.')){0,3}';
+    /** Una persona: fino a cinque parole, con le particelle minuscole in mezzo («Maria Luisa de Rossi»). */
+    private const PERSONA = '(?:'.self::PAROLA.')(?:\s+(?:(?:de|del|della|dei|degli|di|van|von|la|lo)\s+)?(?:'.self::PAROLA.')){0,4}';
 
-    /** Dove il nome finisce: parole che nei testi bancari seguono il nome, e non lo sono. */
-    private const FINE_DEL_NOME = ['per', 'causale', 'rif', 'riferimento', 'cro', 'trn', 'saldo', 'iban'];
+    /** Dove il nome finisce: parole che nei testi bancari seguono il nome, e non lo sono (nei testi tutto maiuscolo la maiuscola non le distingue dal nome). */
+    private const FINE_DEL_NOME = [
+        'per', 'causale', 'rif', 'riferimento', 'cro', 'trn', 'saldo', 'iban',
+        'quota', 'quote', 'rimborso', 'contributo', 'sponsorizzazione', 'acconto', 'iscrizione', 'cena', 'affitto', 'compenso', 'pagamento', 'fattura', 'spese',
+        'donazione', 'offerta', 'tessera', 'tesseramento', 'rata', 'anticipo', 'abbonamento', 'cauzione', 'caparra', 'ricevuta', 'corso', 'lezione',
+    ];
 
-    /** Parole di enti e aziende, che passano in chiaro (senza punti e maiuscole). */
-    private const ENTI = ['srl', 'spa', 'snc', 'sas', 'sapa', 'ssd', 'asd', 'aps', 'odv', 'ets', 'onlus', 'coop', 'cooperativa', 'societa', 'associazione', 'comune', 'banca', 'ditta', 'studio', 'fondazione', 'consorzio', 'parrocchia', 'contrada'];
+    /**
+     * Parole di enti e aziende, che passano in chiaro (senza punti e maiuscole). «di» resta tra le particelle: «Pro Loco di Siena» lo salva la parola «loco», perché dopo «di»
+     * un luogo e un cognome («Di Siena») si scrivono uguali e nei testi tutto maiuscolo anche «DI» lo è.
+     */
+    private const ENTI = [
+        'srl', 'spa', 'snc', 'sas', 'sapa', 'ssd', 'asd', 'aps', 'odv', 'ets', 'onlus', 'coop', 'cooperativa', 'societa', 'associazione', 'comune', 'banca', 'ditta', 'studio', 'fondazione',
+        'consorzio', 'parrocchia', 'contrada', 'loco', 'proloco', 'circolo', 'club', 'gruppo', 'comitato', 'polisportiva', 'scuola', 'istituto', 'unione', 'lega', 'croce', 'misericordia',
+        'confraternita', 'diocesi', 'ente', 'museo', 'teatro', 'hotel', 'ristorante', 'osteria', 'trattoria',
+    ];
 
     private const ACCENTI = ['a' => 'àáâäã', 'e' => 'èéêë', 'i' => 'ìíîï', 'o' => 'òóôöõ', 'u' => 'ùúûü'];
 
@@ -66,8 +77,8 @@ final class Mascheratore
             $testo = preg_replace($nome, '[nome]', $testo);
         }
 
-        // Dopo la formula una persona, o due unite da «E» («ROSSI MARIO E BIANCHI LUCA»).
-        return preg_replace_callback('/('.self::FORMULE.')('.self::PERSONA.'(?:\s+[eE&]\s+'.self::PERSONA.')?)/u', function (array $m) {
+        // Dopo la formula una persona, o più persone unite da «E» o «&» («ROSSI MARIO E BIANCHI LUCA»).
+        return preg_replace_callback('/('.self::FORMULE.')('.self::PERSONA.'(?:\s+[eE&]\s+'.self::PERSONA.')*)/u', function (array $m) {
             $persone = preg_split('/(\s+[eE&]\s+)/u', $m[2], -1, PREG_SPLIT_DELIM_CAPTURE);
 
             return $m[1].implode('', array_map(fn (string $p, int $i) => $i % 2 === 0 ? $this->dopoLaFormula($p) : $p, $persone, array_keys($persone)));
