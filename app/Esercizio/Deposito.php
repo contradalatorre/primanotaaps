@@ -110,7 +110,7 @@ final class Deposito
     public static function documenti(array $istantanea): array
     {
         $anno = $istantanea['esercizio'];
-        $documenti = [['titolo' => 'Modello D · Rendiconto per cassa '.$anno, 'sezioni' => Tabelle::modelloD($istantanea['prospetti']['modello_d'], $istantanea['precedente'], $anno)]];
+        $documenti = [['titolo' => 'Modello D · Rendiconto per cassa '.$anno, 'sezioni' => Tabelle::modelloD($istantanea['prospetti']['modello_d'], $istantanea['precedente'], $anno, conAvvisi: false)]];
         foreach ($istantanea['prospetti']['raccolte']['raccolte'] ?? [] as $raccolta) {
             $documenti[] = ['titolo' => 'Raccolta fondi occasionale · '.$raccolta['nome'].' · '.$anno, 'sezioni' => Tabelle::raccolta($raccolta, $anno)];
         }

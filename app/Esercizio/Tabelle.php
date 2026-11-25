@@ -21,10 +21,11 @@ final class Tabelle
      * @param  array  $m  il Modello D di `Calcolo::modelloD`
      * @param  ?array  $prec  quello dell'esercizio precedente, per la sua colonna
      * @param  bool  $storico  un esercizio storico non ha i saldi iniziali: la quadratura non si dice
+     * @param  bool  $conAvvisi  il PDF di deposito va al RUNTS: nessun avviso interno, né le anomalie (che bloccano prima) né la quadratura
      * @param  list<string>  $impedimenti  cosa manca per chiudere l'esercizio (`Prospetto::impedimenti`): accanto al prospetto provvisorio, come nella pagina
      * @return list<Sezione>
      */
-    public static function modelloD(array $m, ?array $prec, int $anno, bool $storico = false, array $impedimenti = []): array
+    public static function modelloD(array $m, ?array $prec, int $anno, bool $storico = false, array $impedimenti = [], bool $conAvvisi = true): array
     {
         $colonne = fn (string $primo, string $importo = 'Importo (€)') => [$primo, $importo, ...($prec ? ['Esercizio '.($anno - 1).' (€)'] : [])];
         $riga = fn (string $etichetta, ?int $importo, ?int $precedente = null, bool $grassetto = false) => [
@@ -78,7 +79,7 @@ final class Tabelle
             $sezioni[] = ['titolo' => $titolo.' (non entrano in nessun totale né avanzo)', 'colonne' => $colonne('Riga', $anno.' (€)'), 'righe' => $righe];
         }
 
-        return [...$sezioni, ...self::avvisi(self::avvisiModelloD($m, $storico)), ...self::avvisi($impedimenti, 'Impedimenti')];
+        return [...$sezioni, ...($conAvvisi ? self::avvisi(self::avvisiModelloD($m, $storico)) : []), ...self::avvisi($impedimenti, 'Impedimenti')];
     }
 
     /**
