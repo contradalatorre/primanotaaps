@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Consegne\Avvisi;
 use App\Esercizio\Verifiche;
 use App\Giroconti;
 use App\Models\Menzione;
@@ -23,6 +24,7 @@ class HomeController extends Controller
             'segnalazioni' => $utente->can('gestire_esercizio') ? VersioneEsercizio::segnalazioniDaFare() : collect(),
             'secondarieta' => $secondarieta !== null && $secondarieta['esito'] !== 'rispettato' ? $secondarieta : null,
             'daVedere' => $utente->can('note') && $utente->can('vedere') ? Menzione::daVedere($utente) : collect(),
+            'passaggi' => Avvisi::daVedere($utente), // il passaggio di consegne (#70): chi deve agire o saperlo
             'orfane' => $utente->can('importare_e_confermare') ? Giroconti::orfane() : collect(),
         ]);
     }

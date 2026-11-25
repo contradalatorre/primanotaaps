@@ -47,7 +47,7 @@ Il saldo che l'operatore legge dal fornitore di un conto il cui estratto non ha 
 _Avoid_: saldo inserito, saldo manuale
 
 **Conta di cassa**:
-I contanti contati dal Tesoriere a una data, confrontati con il saldo dell'app; la differenza si spiega con un movimento di correzione (e la cassa quadra) o con una nota (e non quadra). L'ultima conta che concorda ancora con il saldo è la data di riconciliazione della cassa. Può avere due nomi (conta congiunta, per il passaggio di consegne). Una cassa si chiude solo dopo una conta e vuota, con i contanti versati come giroconto.
+I contanti contati dal Tesoriere a una data, confrontati con il saldo dell'app; la differenza si spiega con un movimento di correzione (e la cassa quadra) o con una nota (e non quadra). L'ultima conta che concorda ancora con il saldo è la data di riconciliazione della cassa. Può avere due nomi (conta congiunta, per il passaggio di consegne, alla data della consegna). Una cassa si chiude solo dopo una conta e vuota, con i contanti versati come giroconto.
 _Avoid_: inventario, quadratura
 
 **Controparte**:
@@ -237,15 +237,15 @@ Una nota contrassegnata che segnala un movimento da verificare; il movimento res
 _Avoid_: sospeso, da verificare
 
 **Tesoriere in carica**:
-La persona che risponde della tesoreria in un dato momento, una sola alla volta; è distinta dal ruolo Tesoriere, che più persone possono avere, e cambia solo con un passaggio di consegne.
+La persona che risponde della tesoreria in un dato momento (data e ora), una sola alla volta; è distinta dal ruolo Tesoriere, che più persone possono avere, e cambia solo con un passaggio di consegne. Compare come «predisposto da» nel piede dei prospetti: chi era in carica all'approvazione, mai per un esercizio storico.
 _Avoid_: tesoriere attivo, tesoriere principale
 
 **Passaggio di consegne**:
-Il trasferimento della tesoreria dal tesoriere in carica al successivo, avviato da un Amministratore, firmato dall'uscente alla consegna e dal nuovo alla presa in carico, e fissato in un'istantanea alla data della consegna.
+Il trasferimento della tesoreria dal tesoriere in carica al successivo, avviato da un Amministratore, firmato dall'uscente alla consegna e dal nuovo alla presa in carico, e fissato in un'istantanea alla presa in carico.
 _Avoid_: cambio tesoriere, handover, consegna
 
 **Riserva**:
-Un punto del passaggio di consegne che il nuovo tesoriere non accetta così com'è e che resta aperto finché non lo scioglie.
+Un punto del passaggio di consegne che il nuovo tesoriere non accetta così com'è e che resta aperto finché non lo scioglie il tesoriere in carica (di norma lui; dopo un secondo passaggio, il successore).
 _Avoid_: eccezione, nota, contestazione
 
 **Lettera di consegna**:

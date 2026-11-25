@@ -44,6 +44,18 @@
         </section>
     @endif
 
+    {{-- Il passaggio di consegne (#70): a ogni passaggio di stato chi deve agire o saperlo lo trova qui, con il link alla pagina. --}}
+    @if ($passaggi->isNotEmpty())
+        <section class="da-vedere" aria-label="Passaggio di consegne" data-passaggi>
+            <h2>Passaggio di consegne <span class="nota">{{ $passaggi->count() }}</span></h2>
+            <ul class="schede">
+                @foreach ($passaggi as $avviso)
+                    <li class="scheda"><p>{{ $avviso['testo'] }}</p><div class="azioni"><a href="{{ $avviso['link'] }}" class="bottone-piccolo">Apri</a></div></li>
+                @endforeach
+            </ul>
+        </section>
+    @endif
+
     {{-- Le menzioni restano qui finché qualcuno non preme Fatto o risponde nella nota del movimento (#16). --}}
     @if ($daVedere->isNotEmpty())
         <section class="da-vedere" aria-label="Da vedere">
@@ -72,7 +84,7 @@
                 @endforeach
             </ul>
         </section>
-    @else
+    @elseif ($passaggi->isEmpty())
         <p class="vuoto">Niente da vedere. Qui compariranno i conti e i movimenti dell’associazione.</p>
     @endif
 @endsection

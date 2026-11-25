@@ -22,6 +22,7 @@ final class CompitiPeriodici
         'menzioni:riepilogo' => '0 8 * * *',
         'giroconti:orfane' => '0 8 * * *',
         'backup:esegui' => '0 3 1 * *',
+        'passaggi:promemoria' => '0 8 1 * *',
     ];
 
     /**

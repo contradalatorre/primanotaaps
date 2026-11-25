@@ -243,9 +243,9 @@ final class Tabelle
     }
 
     /** Il piè di pagina senza il numero di pagina, che lo mette il PDF: data di generazione e versione dell'esercizio. */
-    public static function piede(int $anno, CarbonInterface $ora, int $versione, bool $storico): string
+    public static function piede(int $anno, CarbonInterface $ora, int $versione, bool $storico, ?string $predispostoDa = null): string
     {
-        return 'Generato il '.$ora->format('d/m/Y H:i').' · Esercizio '.$anno.' · versione '.$versione.($storico ? '' : ' (provvisoria)');
+        return 'Generato il '.$ora->format('d/m/Y H:i').' · Esercizio '.$anno.' · versione '.$versione.($storico ? '' : ' (provvisoria)').($predispostoDa === null ? '' : ' · predisposto da '.$predispostoDa);
     }
 
     /**
