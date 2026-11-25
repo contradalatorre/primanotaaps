@@ -21,7 +21,10 @@ final class Mascheratore
     /** Un nome dopo una formula: parola con la maiuscola, iniziale con il punto, sigla a punti (S.n.c.), o un «[nome]» già messo dal dizionario (che gira prima delle formule): per la formula è una parola come le altre. */
     private const PAROLA = '\[nome\]|\p{Lu}(?:\.\p{L})+\.?|\p{Lu}\.|\p{Lu}[\p{L}\'’]+';
 
-    /** Una persona: fino a otto parole, con le particelle minuscole in mezzo («Maria Luisa de Rossi»). */
+    /**
+     * Una persona: fino a otto parole, con le particelle minuscole in mezzo («Maria Luisa de Rossi»).
+     * shortcut: dalla nona parola in poi il nome resta in chiaro; nei testi tutto maiuscolo, senza parole che chiudono il nome, un limite più alto mangerebbe la causale e farebbe perdere gli esempi allo storico.
+     */
     private const PERSONA = '(?:'.self::PAROLA.')(?:\s+(?:(?:de|del|della|dei|degli|di|van|von|la|lo)\s+)?(?:'.self::PAROLA.')){0,7}';
 
     /** Tra due persone: «E», «&», virgola o barra. */
@@ -29,13 +32,16 @@ final class Mascheratore
 
     /** Dove il nome finisce: parole che nei testi bancari seguono il nome, e non lo sono (nei testi tutto maiuscolo la maiuscola non le distingue dal nome). */
     private const FINE_DEL_NOME = [
-        'per', 'socio', 'socia', 'soci', 'palio', 'bolletta', 'bollette', 'utenza', 'utenze', 'fornitura', 'energia', 'canone', 'assicurazione', 'polizza', 'imposta', 'tassa', 'multa', 'biglietto', 'biglietti', 'gita', 'festa', 'serata', 'pranzo', 'merenda', 'acquisto', 'ricarica', 'stipendio', 'causale', 'rif', 'riferimento', 'cro', 'trn', 'saldo', 'iban',
+        'per', 'socio', 'socia', 'soci', 'palio', 'bolletta', 'bollette', 'utenza', 'utenze', 'fornitura', 'energia', 'canone', 'assicurazione', 'polizza', 'imposta', 'tassa', 'multa', 'biglietto', 'biglietti', 'serata', 'pranzo', 'merenda', 'acquisto', 'ricarica', 'stipendio', 'causale', 'rif', 'riferimento', 'cro', 'trn', 'saldo', 'iban',
         'quota', 'quote', 'rimborso', 'contributo', 'sponsorizzazione', 'acconto', 'iscrizione', 'cena', 'affitto', 'compenso', 'pagamento', 'fattura', 'spese',
         'donazione', 'offerta', 'tessera', 'tesseramento', 'rata', 'anticipo', 'abbonamento', 'cauzione', 'caparra', 'ricevuta', 'lezione',
     ];
 
-    /** Forme societarie e del terzo settore: stanno in fondo al nome dell'ente («Panificio Rossi S.n.c.»), quindi salvano il pezzo ovunque compaiano (senza punti e maiuscole). */
-    private const FORME_DELL_ENTE = ['srl', 'spa', 'snc', 'sas', 'sapa', 'aps', 'odv', 'ets', 'onlus', 'coop'];
+    /**
+     * Forme societarie e del terzo settore: stanno in fondo al nome dell'ente («Panificio Rossi S.n.c.», «ACME SRL»), quindi salvano il pezzo se compaiono tra le prime tre parole (senza punti e maiuscole).
+     * Più lontano chiudono il nome come ogni altro ente: «ROSSI MARIO AMICI DEL CUORE ONLUS» maschera il nome. Per #27 aziende ed enti passano in chiaro: «ROSSI MARIO SRL» è una ditta.
+     */
+    private const FORME_DELL_ENTE = ['srl', 'spa', 'snc', 'sas', 'sapa', 'aps', 'odv', 'ets', 'onlus'];
 
     /**
      * Parole di enti e aziende note: il pezzo passa in chiaro solo se una di loro lo apre, subito dopo la formula («ORD: GRUPPO PICCOLI», «A FAVORE DI PAYPAL»). Più avanti chiudono il nome
@@ -44,7 +50,7 @@ final class Mascheratore
      * shortcut: le aziende sono i fornitori più frequenti; si allunga l'elenco quando lo storico perde un esempio per un fornitore che manca.
      */
     private const ENTI = [
-        'ssd', 'asd', 'cooperativa', 'societa', 'associazione', 'comune', 'banca', 'ditta', 'studio', 'fondazione',
+        'ssd', 'asd', 'coop', 'cooperativa', 'societa', 'associazione', 'comune', 'banca', 'ditta', 'studio', 'fondazione',
         'consorzio', 'parrocchia', 'contrada', 'loco', 'proloco', 'pro', 'circolo', 'club', 'gruppo', 'comitato', 'polisportiva', 'scuola', 'istituto', 'unione', 'misericordia',
         'confraternita', 'diocesi', 'ente', 'museo', 'teatro', 'hotel', 'ristorante', 'osteria', 'trattoria',
         'enel', 'eni', 'paypal', 'satispay', 'amazon', 'google', 'microsoft', 'vodafone', 'iliad', 'fastweb', 'telepass', 'aruba', 'siae', 'inps', 'poste', 'esselunga', 'conad',
@@ -139,10 +145,10 @@ final class Mascheratore
         foreach ($pezzi as $i => $pezzo) {
             $parola = mb_strtolower(str_replace('.', '', Str::ascii($pezzo)));
             if ($i % 2 === 0) {
-                if (in_array($parola, self::FORME_DELL_ENTE, true) || ($i === 0 && in_array($parola, self::ENTI, true))) {
+                if (($i <= 4 && in_array($parola, self::FORME_DELL_ENTE, true)) || ($i === 0 && in_array($parola, self::ENTI, true))) {
                     return $candidato;
                 }
-                if (in_array($parola, self::FINE_DEL_NOME, true) || in_array($parola, self::ENTI, true)) {
+                if (in_array($parola, self::FINE_DEL_NOME, true) || in_array($parola, self::ENTI, true) || in_array($parola, self::FORME_DELL_ENTE, true)) {
                     break;
                 }
             }

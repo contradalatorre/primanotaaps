@@ -59,7 +59,11 @@ class MascheratoreTest extends TestCase
         yield 'un circolo dopo il nome' => ['ORD: NERI LUCA CIRCOLO ARCI', 'ORD: [nome] CIRCOLO ARCI'];
         yield 'una scuola dopo il nome' => ['Bonifico da Anna Gialli Scuola Primaria', 'Bonifico da [nome] Scuola Primaria'];
         yield 'un ente subito dopo la formula salva anche il nome' => ['ORD: GRUPPO PICCOLI ROSSI MARIO', 'ORD: GRUPPO PICCOLI ROSSI MARIO'];
-        yield 'una forma societaria salva il pezzo ovunque' => ['ORD: ROSSI MARIO SRL', 'ORD: ROSSI MARIO SRL'];
+        yield 'una forma societaria vicino alla formula salva il pezzo (aziende e enti passano in chiaro, #27)' => ['ORD: ACME ROSSI SRL', 'ORD: ACME ROSSI SRL'];
+        yield 'una forma societaria lontana dalla formula non salva il nome che la precede' => ['BONIFICO DA ROSSI MARIO AMICI DEL CUORE ONLUS', 'BONIFICO DA [nome] ONLUS'];
+        yield 'coop in fondo non salva il nome' => ['BONIFICO DA ROSSI MARIO AMICI DEL CUORE COOP', 'BONIFICO DA [nome] COOP'];
+        yield 'un cognome che è anche una festa, per primo' => ['BONIFICO DA FESTA MARIO', 'BONIFICO DA [nome]'];
+        yield 'un cognome che è anche una festa, per secondo' => ['BONIFICO DA MARIO FESTA', 'BONIFICO DA [nome]'];
         yield 'una azienda nota in maiuscolo' => ['ORD: ENEL ENERGIA BOLLETTA', 'ORD: ENEL ENERGIA BOLLETTA'];
         yield 'una azienda nota con parentesi' => ['BONIFICO A FAVORE DI PAYPAL (EUROPE)', 'BONIFICO A FAVORE DI PAYPAL (EUROPE)'];
         yield 'una parola di causale: il palio' => ['BONIFICO DA ROSSI MARIO PALIO 2026', 'BONIFICO DA [nome] PALIO 2026'];
