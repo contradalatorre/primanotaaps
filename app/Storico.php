@@ -140,7 +140,7 @@ final class Storico
     {
         $parole = [];
         // I segnaposto del mascheratore («[nome]», «[IBAN]») non sono parole: due esempi mascherati non somigliano per «nome».
-        foreach (preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower(preg_replace('/\[[^\]]*\]/u', ' ', $descrizione)),-1, PREG_SPLIT_NO_EMPTY) as $parola) {
+        foreach (preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower(preg_replace('/\[[^\]]*\]/u', ' ', $descrizione)), -1, PREG_SPLIT_NO_EMPTY) as $parola) {
             if (mb_strlen($parola) >= 3 && preg_match('/^\p{L}+$/u', $parola) && ! in_array($parola, self::GENERICHE, true)) {
                 $parole[$parola] = true;
             }

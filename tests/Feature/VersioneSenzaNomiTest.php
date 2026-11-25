@@ -177,4 +177,23 @@ class VersioneSenzaNomiTest extends TestCase
         $this->actingAs($this->tesoriere)->get('/esercizi/2026/modello-d')->assertOk()->assertSee('senza_nomi=1', false);
         $this->actingAs($this->lettore('esterno'))->get('/esercizi/2026/modello-d')->assertOk()->assertDontSee('senza_nomi=1', false);
     }
+
+    public function test_il_modello_d_ha_il_link_senza_nomi_anche_per_l_xlsx_con_il_dettaglio(): void
+    {
+        $this->actingAs($this->tesoriere)->get('/esercizi/2026/modello-d')->assertOk()
+            ->assertSee(route('esporta.modello-d', ['anno' => 2026, 'formato' => 'xlsx', 'senza_nomi' => 1]));
+    }
+
+    public function test_un_export_con_i_nomi_senza_righe_non_e_un_esportazione_completa(): void
+    {
+        Imputazione::query()->delete();
+        Movimento::query()->delete();
+
+        $this->scarica('/esercizi/2026/movimenti.csv', $this->tesoriere);
+        $this->scarica('/esercizi/2026/imputazioni.csv', $this->tesoriere);
+        $this->scarica('/esercizi/2026/modello-d/xlsx', $this->tesoriere);
+
+        Mail::assertNothingSent();
+        $this->assertSame(1, RegistroAccesso::where('evento', 'esportazione_movimenti_csv_2026')->count()); // resta nel registro, come versione con i nomi
+    }
 }

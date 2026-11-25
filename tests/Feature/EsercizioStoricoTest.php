@@ -271,6 +271,23 @@ class EsercizioStoricoTest extends TestCase
         $this->assertSame(['Rimborso a [nome]', 'BONIFICO DA [nome]'], [$esempio->fresh()->descrizione, $esempio->fresh()->causale]);
     }
 
+    public function test_la_migrazione_non_tocca_gli_esempi_con_aziende_e_parole_comuni(): void
+    {
+        $this->utenteCon('Consigliere', [], ['name' => 'Giulia Bianchi']);
+        $testi = ['PAGAMENTO POS DA AMAZON EU', 'PRELIEVO DA ATM', 'Fattura da Enel Energia', 'GIROCONTO DA CONTO DEPOSITO'];
+        foreach ($testi as $i => $testo) {
+            EsempioClassificazione::create([
+                'verso' => 'uscita', 'causale' => $testo, 'descrizione' => $testo, 'data' => '2025-03-0'.($i + 1),
+                'tipologia_id' => Tipologia::where('nome', 'Assicurazioni')->value('id'), 'area' => 'E',
+            ]);
+        }
+
+        (require database_path('migrations/2026_12_27_100000_maschera_esempi_classificazione.php'))->up();
+
+        $this->assertSame($testi, EsempioClassificazione::orderBy('data')->pluck('descrizione')->all());
+        $this->assertSame($testi, EsempioClassificazione::orderBy('data')->pluck('causale')->all());
+    }
+
     public function test_gli_esempi_alimentano_lo_storico_delle_proposte_su_un_movimento_del_2026(): void
     {
         $url = $this->anteprimaUrl($this->carica($this->foglio('xlsx', $this->schede())));

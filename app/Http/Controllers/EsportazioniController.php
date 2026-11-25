@@ -90,7 +90,7 @@ class EsportazioniController extends Controller
         // Gli elenchi si leggono dal vivo anche dopo il deposito (#60): il nome lo dice, perché il file non finisca allegato a quello depositato.
         $nome = DatiEsercizio::per($anno)->stato === 'depositato' ? Str::beforeLast($nome, '.csv').'_DatiDiOggi.csv' : $nome;
 
-        return $this->scarica($request, Elenchi::csv($elenco), 'text/csv; charset=UTF-8', $nome, ! $senzaNomi);
+        return $this->scarica($request, Elenchi::csv($elenco), 'text/csv; charset=UTF-8', $nome, ! $senzaNomi, $elenco['righe'] !== []);
     }
 
     /**
@@ -127,8 +127,10 @@ class EsportazioniController extends Controller
         // Il foglio «Dettaglio» (le imputazioni con le descrizioni dei movimenti) è solo nel Modello D: il rendiconto per l'assemblea non ha mai nomi di persone (spec #27).
         // Le descrizioni ci sono solo per chi scrive e non chiede la versione senza nomi (come per i CSV).
         $senzaNomi = $this->senzaNomi($request);
+        $conRighe = false;
         if ($prefisso === 'ModelloD') {
             $dettaglio = Elenchi::imputazioni($anno, $proposte, $request->user()->can('note'), $senzaNomi);
+            $conRighe = $dettaglio['righe'] !== [];
             $fogli['Dettaglio'] = [['celle' => $dettaglio['colonne'], 'grassetto' => true], ...array_map(fn (array $riga) => ['celle' => $riga], $dettaglio['righe'])];
             if ($approvata?->depositata_il) { // il Modello D è l'istantanea, il dettaglio no
                 array_unshift($fogli['Dettaglio'], ['celle' => ['Dati di oggi, non quelli depositati'], 'grassetto' => true]);
@@ -136,7 +138,7 @@ class EsportazioniController extends Controller
         }
         $xlsx = Xlsx::crea($fogli);
 
-        return $this->scarica($request, $xlsx, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', $this->nome($prefisso, $anno, 'xlsx', $impostazioni['denominazione'] ?? null, $suffisso), $prefisso === 'ModelloD' ? ! $senzaNomi : null);
+        return $this->scarica($request, $xlsx, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', $this->nome($prefisso, $anno, 'xlsx', $impostazioni['denominazione'] ?? null, $suffisso), $prefisso === 'ModelloD' ? ! $senzaNomi : null, $conRighe);
     }
 
     /** «Rendiconto_2026_ContradaLaTorre.pdf»: l'ente dalla denominazione delle impostazioni, ridotta a lettere e cifre. */
@@ -150,14 +152,14 @@ class EsportazioniController extends Controller
     /**
      * Ogni esportazione va nel registro degli accessi (glossario): «esportazione_modellod_pdf_2026», «esportazione_imputazioni_csv_2026» (l'anno dal nome del file).
      * `$conNomi`: null per i file che non hanno mai nomi di persone; vero per un file con i nomi, che è un'esportazione completa e avvisa gli Amministratori (#65);
-     * falso per la versione senza nomi, che il registro distingue col suffisso.
+     * falso per la versione senza nomi, che il registro distingue col suffisso. `$conRighe`: falso se il file non ha righe di movimenti (niente nomi usciti, niente avviso).
      */
-    private function scarica(Request $request, string $contenuto, string $tipo, string $nome, ?bool $conNomi = null): Response
+    private function scarica(Request $request, string $contenuto, string $tipo, string $nome, ?bool $conNomi = null, bool $conRighe = true): Response
     {
         $parti = explode('_', pathinfo($nome, PATHINFO_FILENAME));
         $evento = 'esportazione_'.strtolower($parti[0]).'_'.pathinfo($nome, PATHINFO_EXTENSION).'_'.$parti[1];
         RegistroAccesso::registra($evento.($conNomi === false ? '_senza_nomi' : ''), $request, $request->user());
-        if ($conNomi) {
+        if ($conNomi && $conRighe) {
             AvvisoAmministratori::invia('esportazione completa', $request, $request->user(), ['File: '.$nome]);
         }
 
