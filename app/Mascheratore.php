@@ -19,7 +19,7 @@ final class Mascheratore
     private const FORMULE = '(?<![\p{L}])(?i:a\s+favore\s+di|a\s+fav|ordinante|ord|mittente|mitt|benef|beneficiario|bonifico\s+da)\.?(?![\p{L}])[:\s]+';
 
     /** Un nome dopo una formula: parola con la maiuscola, iniziale con il punto, sigla a punti (S.n.c.), o un «[nome]» già messo dal dizionario (che gira prima delle formule): per la formula è una parola come le altre. */
-    private const PAROLA = '\[nome\]|\p{Lu}(?:\.\p{L})+\.?|\p{Lu}\.|\p{Lu}[\p{L}\'’]+';
+    private const PAROLA = '\[nome\]|\p{Lu}(?:\.\p{L})+\.?|\p{Lu}\.|\p{Lu}[\p{L}\'’]+(?:-\p{Lu}[\p{L}\'’]+)*';
 
     /**
      * Una persona: fino a otto parole, con le particelle minuscole in mezzo («Maria Luisa de Rossi»).
@@ -27,8 +27,8 @@ final class Mascheratore
      */
     private const PERSONA = '(?:'.self::PAROLA.')(?:\s+(?:(?:de|del|della|dei|degli|di|van|von|la|lo)\s+)?(?:'.self::PAROLA.')){0,7}';
 
-    /** Tra due persone: «E», «&», virgola o barra. */
-    private const SEPARATORE = '(?:\s+[eE&]\s+|\s*[,\/]\s*)';
+    /** Tra due persone: «E», «&», virgola, barra o trattino con gli spazi (senza spazi il trattino è nel cognome doppio). */
+    private const SEPARATORE = '(?:\s+[eE&-]\s+|\s*[,\/]\s*)';
 
     /** Dove il nome finisce: parole che nei testi bancari seguono il nome, e non lo sono (nei testi tutto maiuscolo la maiuscola non le distingue dal nome). */
     private const FINE_DEL_NOME = [
@@ -97,7 +97,7 @@ final class Mascheratore
         return preg_replace_callback('/('.self::FORMULE.')('.self::PERSONA.'(?:'.self::SEPARATORE.self::PERSONA.')*)/u', function (array $m) {
             $persone = preg_split('/('.self::SEPARATORE.')/u', $m[2], -1, PREG_SPLIT_DELIM_CAPTURE);
 
-            return $m[1].implode('', array_map(fn (string $p, int $i) => $i % 2 === 0 ? $this->dopoLaFormula($p) : $p, $persone, array_keys($persone)));
+            return $m[1].implode('', array_map(fn (string $p, int $i) => $i % 2 === 0 ? $this->dopoLaFormula($p, $i === 0) : $p, $persone, array_keys($persone)));
         }, $testo);
     }
 
@@ -137,26 +137,43 @@ final class Mascheratore
         return '/(?<![\p{L}\d])(?:'.implode('|', $versi).')(?![\p{L}\d])/iu';
     }
 
-    /** I primi nomi di `$candidato`, fino a una parola che chiude il nome, diventano `[nome]`; se tra loro c'è un ente non cambia niente. */
-    private function dopoLaFormula(string $candidato): string
+    /**
+     * I primi nomi di `$candidato`, fino a una parola che chiude il nome, diventano `[nome]`; se un ente apre il pezzo (o una forma societaria sta tra le prime parole) non cambia niente.
+     * Per la prima persona dopo la formula le parole di causale in testa restano e il nome è quello che segue («ORD: SOCIO ROSSI MARIO»); per le altre («ROSSI MARIO, QUOTA SOCIALE») una causale in testa
+     * vuol dire che non è una persona.
+     * shortcut: un cognome uguale a una parola di causale, dopo il nome («MARIO CENA»), resta in chiaro; è il rischio residuo deciso in #27.
+     */
+    private function dopoLaFormula(string $candidato, bool $primaPersona = false): string
     {
         $pezzi = preg_split('/(\s+)/u', $candidato, -1, PREG_SPLIT_DELIM_CAPTURE);
+        $testa = '';
         $nome = [];
+        $fine = count($pezzi);
         foreach ($pezzi as $i => $pezzo) {
-            $parola = mb_strtolower(str_replace('.', '', Str::ascii($pezzo)));
             if ($i % 2 === 0) {
+                $parola = mb_strtolower(str_replace('.', '', Str::ascii($pezzo)));
                 if (($i <= 4 && in_array($parola, self::FORME_DELL_ENTE, true)) || ($i === 0 && in_array($parola, self::ENTI, true))) {
                     return $candidato;
                 }
                 if (in_array($parola, self::FINE_DEL_NOME, true) || in_array($parola, self::ENTI, true) || in_array($parola, self::FORME_DELL_ENTE, true)) {
+                    if ($nome === [] && $primaPersona) {
+                        $testa .= $pezzo;
+
+                        continue;
+                    }
+                    $fine = $i;
                     break;
                 }
             }
-            $nome[] = $pezzo;
+            if ($nome === [] && $i % 2 === 1) {
+                $testa .= $pezzo;
+            } else {
+                $nome[] = $pezzo;
+            }
         }
-        $resto = implode('', array_slice($pezzi, count($nome)));
+        $resto = implode('', array_slice($pezzi, $fine));
         $nome = rtrim(implode('', $nome));
 
-        return $nome === '' ? $candidato : '[nome]'.($resto === '' ? '' : ' '.ltrim($resto));
+        return $nome === '' ? $candidato : $testa.'[nome]'.($resto === '' ? '' : ' '.ltrim($resto));
     }
 }

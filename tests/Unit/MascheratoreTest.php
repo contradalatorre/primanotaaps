@@ -69,6 +69,15 @@ class MascheratoreTest extends TestCase
         yield 'una parola di causale: il palio' => ['BONIFICO DA ROSSI MARIO PALIO 2026', 'BONIFICO DA [nome] PALIO 2026'];
         yield 'una parola di causale: la bolletta' => ['BONIFICO A FAVORE DI NERI LUCA BOLLETTA GAS', 'BONIFICO A FAVORE DI [nome] BOLLETTA GAS'];
 
+        // una parola di causale o un cognome che è una parola di causale subito dopo la formula non salva il nome che segue (#93, revisione)
+        yield 'una causale prima del nome' => ['ORD: SOCIO ROSSI MARIO', 'ORD: SOCIO [nome]'];
+        yield 'per prima del nome' => ['ORD: PER ROSSI MARIO', 'ORD: PER [nome]'];
+        yield 'un cognome che è una parola di causale, per primo' => ['BONIFICO DA CENA LUCA', 'BONIFICO DA CENA [nome]'];
+        yield 'due causali prima del nome' => ['A FAVORE DI QUOTA SOCIO ROSSI MARIO', 'A FAVORE DI QUOTA SOCIO [nome]'];
+        yield 'solo causali dopo la formula' => ['ORD: SOCIO CONTRADA', 'ORD: SOCIO CONTRADA'];
+        yield 'cognome doppio col trattino' => ['ORD: ROSSI-VERDI MARIA', 'ORD: [nome]'];
+        yield 'due persone con il trattino' => ['MITT. ROSSI MARIO - BIANCHI LUCA', 'MITT. [nome] - [nome]'];
+
         // più persone, anche con virgola o barra, e nomi lunghi (#93)
         yield 'due persone con la virgola' => ['MITT. ROSSI MARIO, VERDI ANNA', 'MITT. [nome], [nome]'];
         yield 'due persone con la barra' => ['ORD: ROSSI MARIO/BIANCHI LUCA', 'ORD: [nome]/[nome]'];
@@ -118,6 +127,13 @@ class MascheratoreTest extends TestCase
     public function test_maschera(string $testo, string $atteso): void
     {
         $this->assertSame($atteso, (new Mascheratore(self::NOMI))->maschera($testo));
+    }
+
+    /** La migrazione (#93) riapplica il mascheratore a testi già mascherati: il risultato non deve cambiare. */
+    #[DataProvider('casi')]
+    public function test_maschera_il_gia_mascherato_non_cambia_niente(string $testo, string $atteso): void
+    {
+        $this->assertSame($atteso, (new Mascheratore(self::NOMI))->maschera($atteso));
     }
 
     public function test_senza_dizionario_restano_formule_e_dati_fissi(): void
