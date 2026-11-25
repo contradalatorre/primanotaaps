@@ -10,15 +10,19 @@ use Illuminate\Support\Str;
 /**
  * Il mascheratore unico (#27, #65): toglie i dati personali da un testo prima che esca dall'app (esempi di classificazione, AI di #66, anonimizzazione di #69).
  * Un modulo puro: il dizionario dei nomi lo passa il chiamante. Regole, in ordine: email, IBAN, codici fiscali, telefoni, nomi del dizionario (nome e cognome
- * in un ordine o nell'altro, senza badare a maiuscole e accenti), nomi dopo le formule bancarie («DA», «A FAVORE DI», «ORD.»...). Enti e aziende passano in chiaro.
+ * in un ordine o nell'altro, senza badare a maiuscole e accenti), nomi dopo le formule bancarie («BONIFICO DA», «A FAVORE DI», «ORD», «MITT.»...). Enti e aziende passano in chiaro.
  * Un nome mai visto, scritto senza una formula, passa in chiaro: è il rischio residuo deciso in #27. Sul testo già mascherato non fa altro.
  */
 final class Mascheratore
 {
-    private const FORMULE = '(?<![\p{L}])(?i:a\s+favore\s+di|a\s+fav\.?|ordinante|ord\.|benef\.|beneficiario|da)(?![\p{L}])[:\s]+';
+    /** Solo formule bancarie specifiche: un «da» nudo prenderebbe aziende e parole comuni («POS DA AMAZON», «PRELIEVO DA ATM»). Il punto e i due punti dopo ORD/MITT. sono facoltativi («ORD: …» nell'estratto). */
+    private const FORMULE = '(?<![\p{L}])(?i:a\s+favore\s+di|a\s+fav|ordinante|ord|mittente|mitt|benef|beneficiario|bonifico\s+da)\.?(?![\p{L}])[:\s]+';
 
     /** Un nome dopo una formula: parola con la maiuscola, iniziale con il punto o sigla a punti (S.n.c.). */
     private const PAROLA = '\p{Lu}(?:\.\p{L})+\.?|\p{Lu}\.|\p{Lu}[\p{L}\'’]+';
+
+    /** Una persona: fino a quattro parole, con le particelle minuscole in mezzo («Maria Luisa de Rossi»). */
+    private const PERSONA = '(?:'.self::PAROLA.')(?:\s+(?:(?:de|del|della|dei|degli|di|van|von|la|lo)\s+)?(?:'.self::PAROLA.')){0,3}';
 
     /** Dove il nome finisce: parole che nei testi bancari seguono il nome, e non lo sono. */
     private const FINE_DEL_NOME = ['per', 'causale', 'rif', 'riferimento', 'cro', 'trn', 'saldo', 'iban'];
@@ -62,7 +66,30 @@ final class Mascheratore
             $testo = preg_replace($nome, '[nome]', $testo);
         }
 
-        return preg_replace_callback('/('.self::FORMULE.')((?:'.self::PAROLA.')(?:\s+(?:'.self::PAROLA.')){0,2})/u', fn (array $m) => $m[1].$this->dopoLaFormula($m[2]), $testo);
+        // Dopo la formula una persona, o due unite da «E» («ROSSI MARIO E BIANCHI LUCA»).
+        return preg_replace_callback('/('.self::FORMULE.')('.self::PERSONA.'(?:\s+[eE&]\s+'.self::PERSONA.')?)/u', function (array $m) {
+            $persone = preg_split('/(\s+[eE&]\s+)/u', $m[2], -1, PREG_SPLIT_DELIM_CAPTURE);
+
+            return $m[1].implode('', array_map(fn (string $p, int $i) => $i % 2 === 0 ? $this->dopoLaFormula($p) : $p, $persone, array_keys($persone)));
+        }, $testo);
+    }
+
+    /** Tutti gli ordini dei token. @return list<list<string>> */
+    private static function permutazioni(array $v): array
+    {
+        if (count($v) <= 1) {
+            return [$v];
+        }
+        $tutte = [];
+        foreach ($v as $i => $x) {
+            $resto = $v;
+            unset($resto[$i]);
+            foreach (self::permutazioni(array_values($resto)) as $p) {
+                $tutte[] = [$x, ...$p];
+            }
+        }
+
+        return $tutte;
     }
 
     /** @param  list<string>  $parti */
@@ -77,10 +104,8 @@ final class Mascheratore
                 default => preg_quote($c, '/'),
             };
         }, mb_str_split(Str::ascii(str_replace('’', "'", $p))))), $parti);
-        $versi = [implode('\s+', $parti)];
-        if (count($parti) > 1) {
-            $versi[] = implode('\s+', array_reverse($parti)); // «Bianchi Giulia», come scrive la banca
-        }
+        // In qualunque ordine («Bianchi Giulia», «ROSSI MARIA GRAZIA»). shortcut: oltre cinque token (120 ordini) solo diritto e rovesciato.
+        $versi = array_map(fn (array $p) => implode('\s+', $p), count($parti) <= 5 ? self::permutazioni($parti) : [$parti, array_reverse($parti)]);
 
         return '/(?<![\p{L}\d])(?:'.implode('|', $versi).')(?![\p{L}\d])/iu';
     }

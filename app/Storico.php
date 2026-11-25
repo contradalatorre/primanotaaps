@@ -139,7 +139,8 @@ final class Storico
     public static function parole(string $descrizione): array
     {
         $parole = [];
-        foreach (preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($descrizione), -1, PREG_SPLIT_NO_EMPTY) as $parola) {
+        // I segnaposto del mascheratore («[nome]», «[IBAN]») non sono parole: due esempi mascherati non somigliano per «nome».
+        foreach (preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower(preg_replace('/\[[^\]]*\]/u', ' ', $descrizione)),-1, PREG_SPLIT_NO_EMPTY) as $parola) {
             if (mb_strlen($parola) >= 3 && preg_match('/^\p{L}+$/u', $parola) && ! in_array($parola, self::GENERICHE, true)) {
                 $parole[$parola] = true;
             }
@@ -156,7 +157,7 @@ final class Storico
     }
 
     /** Parole in comune su parole totali (0-1). */
-    private static function somiglianza(array $a, array $b): float
+    public static function somiglianza(array $a, array $b): float
     {
         $comuni = count(array_intersect_key($a, $b));
 

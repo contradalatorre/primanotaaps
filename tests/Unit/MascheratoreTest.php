@@ -3,13 +3,14 @@
 namespace Tests\Unit;
 
 use App\Mascheratore;
+use App\Storico;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /** Il mascheratore unico (#65, #27): dizionario dei nomi, formule bancarie, IBAN, email, codici fiscali, telefoni. Nomi e dati inventati. */
 class MascheratoreTest extends TestCase
 {
-    private const NOMI = ['Giulia Bianchi', 'Niccolò D’Amico', 'Tina Verdi'];
+    private const NOMI = ['Giulia Bianchi', 'Niccolò D’Amico', 'Tina Verdi', 'Maria Grazia Rossi'];
 
     /** @return iterable<string, array{string, string}> */
     public static function casi(): iterable
@@ -26,16 +27,38 @@ class MascheratoreTest extends TestCase
         yield 'solo il cognome non basta' => ['Fornitore Verdi', 'Fornitore Verdi'];
 
         // formule bancarie
-        yield 'DA più nome in maiuscolo' => ['BONIFICO DA ROSSI MARIO PER CENA', 'BONIFICO DA [nome] PER CENA'];
-        yield 'da più nome' => ['Bonifico da Mario Rossi', 'Bonifico da [nome]'];
+        yield 'BONIFICO DA più nome in maiuscolo' => ['BONIFICO DA ROSSI MARIO PER CENA', 'BONIFICO DA [nome] PER CENA'];
+        yield 'bonifico da più nome' => ['Bonifico da Mario Rossi', 'Bonifico da [nome]'];
+        yield 'ORD: come nell’estratto Crédit Agricole' => ['GIROCONTO/BONIFICO;ORD: MARIO ESEMPIO SALDO QUOTA', 'GIROCONTO/BONIFICO;ORD: [nome] SALDO QUOTA'];
+        yield 'ORD con lo spazio' => ['ORD MARIO ESEMPIO SALDO QUOTA', 'ORD [nome] SALDO QUOTA'];
+        yield 'ORD con il punto' => ['ORD. MARIO ESEMPIO SALDO QUOTA', 'ORD. [nome] SALDO QUOTA'];
+        yield 'MITT.' => ['MITT. MARIO ESEMPIO quota', 'MITT. [nome] quota'];
+        yield 'cognome con particella e due nomi' => ['BONIFICO DA DEL VECCHIO MARIA GRAZIA', 'BONIFICO DA [nome]'];
+        yield 'due nomi e cognome con particella' => ['BONIFICO DA MARIA LUISA DE ROSSI', 'BONIFICO DA [nome]'];
+        yield 'particella minuscola' => ['Bonifico da Maria Luisa de Rossi per cena', 'Bonifico da [nome] per cena'];
+        yield 'due persone unite da E' => ['BONIFICO DA ROSSI MARIO E BIANCHI LUCA', 'BONIFICO DA [nome] E [nome]'];
+        yield 'una persona e un ente' => ['BONIFICO DA ROSSI MARIO E ACME SRL', 'BONIFICO DA [nome] E ACME SRL'];
+
+        // il «da» nudo non è una formula: aziende e parole comuni restano (#65, revisione)
+        yield 'POS da un’azienda' => ['PAGAMENTO POS DA AMAZON EU', 'PAGAMENTO POS DA AMAZON EU'];
+        yield 'prelievo' => ['PRELIEVO DA ATM', 'PRELIEVO DA ATM'];
+        yield 'fattura da un fornitore' => ['Fattura da Enel Energia', 'Fattura da Enel Energia'];
+        yield 'giroconto da un conto' => ['GIROCONTO DA CONTO DEPOSITO', 'GIROCONTO DA CONTO DEPOSITO'];
+        yield 'un nome dopo il da nudo, senza formula, resta' => ['Quota da Mario Rossi', 'Quota da Mario Rossi'];
+
+        // il dizionario, in qualunque ordine dei token
+        yield 'cognome e nome, altro testo' => ['Pagato da Verdi Tina', 'Pagato da [nome]'];
+        yield 'tre token, ordine misto' => ['ROSSI MARIA GRAZIA saldo', '[nome] saldo'];
+        yield 'tre token, altro ordine misto' => ['Grazia Rossi Maria', '[nome]'];
+        yield 'tre token, ordine diritto' => ['Maria Grazia Rossi', '[nome]'];
         yield 'a favore di' => ['BONIFICO A FAVORE DI LUCA NERI', 'BONIFICO A FAVORE DI [nome]'];
         yield 'ORD. con iniziale' => ['ORD. G. BIANCHI quota', 'ORD. [nome] quota'];
         yield 'ordinante' => ['Ordinante: Anna Gialli', 'Ordinante: [nome]'];
         yield 'da più parola minuscola resta' => ['Pagamento da parte del cliente', 'Pagamento da parte del cliente'];
         yield 'un ente dopo la formula passa in chiaro' => ['BONIFICO A FAVORE DI ACME SRL', 'BONIFICO A FAVORE DI ACME SRL'];
         yield 'un ente con punti' => ['Bonifico da Panificio Rossi S.n.c.', 'Bonifico da Panificio Rossi S.n.c.'];
-        yield 'una associazione passa in chiaro' => ['Da ASD Palio Sport', 'Da ASD Palio Sport'];
-        yield 'il comune passa in chiaro' => ['DA COMUNE DI SIENA', 'DA COMUNE DI SIENA'];
+        yield 'una associazione passa in chiaro' => ['Bonifico da ASD Palio Sport', 'Bonifico da ASD Palio Sport'];
+        yield 'il comune passa in chiaro' => ['BONIFICO DA COMUNE DI SIENA', 'BONIFICO DA COMUNE DI SIENA'];
 
         // dati fissi
         yield 'email' => ['Pagamento di mario.rossi@example.org per cena', 'Pagamento di [email] per cena'];
@@ -64,13 +87,13 @@ class MascheratoreTest extends TestCase
         $m = new Mascheratore;
 
         $this->assertSame('Quota di Giulia Bianchi', $m->maschera('Quota di Giulia Bianchi'));
-        $this->assertSame('da [nome] [email]', $m->maschera('da Mario Rossi mario@example.org'));
+        $this->assertSame('bonifico da [nome] [email]', $m->maschera('bonifico da Mario Rossi mario@example.org'));
     }
 
     public function test_e_idempotente(): void
     {
         $m = new Mascheratore(self::NOMI);
-        $una = $m->maschera('BONIFICO DA ROSSI MARIO tel 333 1234567 Giulia Bianchi x@example.org');
+        $una = $m->maschera('BONIFICO DA ROSSI MARIO E BIANCHI LUCA tel 333 1234567 Giulia Bianchi x@example.org');
 
         $this->assertSame($una, $m->maschera($una));
     }
@@ -80,5 +103,29 @@ class MascheratoreTest extends TestCase
         $m = new Mascheratore(['A.B. (Test) [x]', '', ' ']);
 
         $this->assertSame('ok [nome]', $m->maschera('ok A.B. (Test) [x]'));
+    }
+
+    /** Gli esempi già caricati si mascherano con la migrazione: il confronto dello storico (#43) non deve peggiorare. */
+    #[DataProvider('descrizioniReali')]
+    public function test_il_mascheramento_non_toglie_allo_storico_il_confronto(string $descrizione): void
+    {
+        $mascherata = (new Mascheratore(self::NOMI))->maschera($descrizione);
+
+        $this->assertSame($descrizione, $mascherata);
+        $this->assertGreaterThanOrEqual(Storico::SOGLIA_STESSA_CAUSALE, Storico::somiglianza(Storico::parole($mascherata), Storico::parole($descrizione)));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function descrizioniReali(): iterable
+    {
+        yield 'POS' => ['PAGAMENTO POS DA AMAZON EU'];
+        yield 'prelievo' => ['PRELIEVO DA ATM'];
+        yield 'fattura' => ['Fattura da Enel Energia'];
+        yield 'giroconto' => ['GIROCONTO DA CONTO DEPOSITO'];
+    }
+
+    public function test_un_nome_mascherato_non_conta_come_parola_per_lo_storico(): void
+    {
+        $this->assertSame(['rimborso' => true, 'benzina' => true], Storico::parole('Rimborso benzina a [nome] [IBAN]'));
     }
 }
