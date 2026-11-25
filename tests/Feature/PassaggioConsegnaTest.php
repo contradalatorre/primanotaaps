@@ -2,8 +2,8 @@
 
 namespace Tests\Feature;
 
-use App\ConteDiCassa;
 use App\Consegne\Passaggi;
+use App\ConteDiCassa;
 use App\Models\Conto;
 use App\Models\Passaggio;
 use App\Models\RegistroModifica;
