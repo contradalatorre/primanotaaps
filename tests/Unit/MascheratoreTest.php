@@ -51,6 +51,28 @@ class MascheratoreTest extends TestCase
         yield 'un ente con un luogo' => ['Bonifico da Pro Loco di Siena', 'Bonifico da Pro Loco di Siena'];
         yield 'una persona e un ente' => ['BONIFICO DA ROSSI MARIO E ACME SRL', 'BONIFICO DA [nome] E ACME SRL'];
 
+        // un ente salva il pezzo solo se comincia subito dopo la formula (#93): altrimenti il nome che lo precede si maschera e l'ente resta
+        yield 'un nome prima di un gruppo' => ['ORD: ROSSI MARIO GRUPPO PICCOLI', 'ORD: [nome] GRUPPO PICCOLI'];
+        yield 'un nome prima di un teatro' => ['BONIFICO A FAVORE DI NERI LUCA TEATRO', 'BONIFICO A FAVORE DI [nome] TEATRO'];
+        yield 'un socio della contrada' => ['BONIFICO DA ROSSI MARIO SOCIO CONTRADA', 'BONIFICO DA [nome] SOCIO CONTRADA'];
+        yield 'un nome prima di un comitato' => ['MITT. VERDI ANNA COMITATO FESTA', 'MITT. [nome] COMITATO FESTA'];
+        yield 'un circolo dopo il nome' => ['ORD: NERI LUCA CIRCOLO ARCI', 'ORD: [nome] CIRCOLO ARCI'];
+        yield 'una scuola dopo il nome' => ['Bonifico da Anna Gialli Scuola Primaria', 'Bonifico da [nome] Scuola Primaria'];
+        yield 'un ente subito dopo la formula salva anche il nome' => ['ORD: GRUPPO PICCOLI ROSSI MARIO', 'ORD: GRUPPO PICCOLI ROSSI MARIO'];
+        yield 'una forma societaria salva il pezzo ovunque' => ['ORD: ROSSI MARIO SRL', 'ORD: ROSSI MARIO SRL'];
+        yield 'una azienda nota in maiuscolo' => ['ORD: ENEL ENERGIA BOLLETTA', 'ORD: ENEL ENERGIA BOLLETTA'];
+        yield 'una azienda nota con parentesi' => ['BONIFICO A FAVORE DI PAYPAL (EUROPE)', 'BONIFICO A FAVORE DI PAYPAL (EUROPE)'];
+        yield 'una parola di causale: il palio' => ['BONIFICO DA ROSSI MARIO PALIO 2026', 'BONIFICO DA [nome] PALIO 2026'];
+        yield 'una parola di causale: la bolletta' => ['BONIFICO A FAVORE DI NERI LUCA BOLLETTA GAS', 'BONIFICO A FAVORE DI [nome] BOLLETTA GAS'];
+
+        // più persone, anche con virgola o barra, e nomi lunghi (#93)
+        yield 'due persone con la virgola' => ['MITT. ROSSI MARIO, VERDI ANNA', 'MITT. [nome], [nome]'];
+        yield 'due persone con la barra' => ['ORD: ROSSI MARIO/BIANCHI LUCA', 'ORD: [nome]/[nome]'];
+        yield 'due persone con la barra e spazi' => ['ORD: ROSSI MARIO / NERI LUCA SALDO QUOTA', 'ORD: [nome] / [nome] SALDO QUOTA'];
+        yield 'una virgola prima di una causale' => ['ORD: ROSSI MARIO, QUOTA SOCIALE', 'ORD: [nome], QUOTA SOCIALE'];
+        yield 'sei parole di nome' => ['ORD: ROSSI MARIA LUISA ANNA GRAZIA CHIARA SALDO', 'ORD: [nome] SALDO'];
+        yield 'otto parole di nome' => ['ORD: ROSSI MARIA LUISA ANNA GRAZIA CHIARA GIULIA ELENA', 'ORD: [nome]'];
+
         // il «da» nudo non è una formula: aziende e parole comuni restano (#65, revisione)
         yield 'POS da un’azienda' => ['PAGAMENTO POS DA AMAZON EU', 'PAGAMENTO POS DA AMAZON EU'];
         yield 'prelievo' => ['PRELIEVO DA ATM', 'PRELIEVO DA ATM'];
@@ -108,6 +130,10 @@ class MascheratoreTest extends TestCase
         $una = $m->maschera('BONIFICO DA ROSSI MARIO E BIANCHI LUCA tel 333 1234567 Giulia Bianchi x@example.org');
 
         $this->assertSame($una, $m->maschera($una));
+
+        $due = $m->maschera('ORD: ROSSI MARIO/BIANCHI LUCA, VERDI ANNA GRUPPO PICCOLI SOCIO CONTRADA');
+        $this->assertSame('ORD: [nome]/[nome], [nome] GRUPPO PICCOLI SOCIO CONTRADA', $due);
+        $this->assertSame($due, $m->maschera($due));
     }
 
     public function test_un_nome_con_caratteri_speciali_nel_dizionario_non_rompe_la_ricerca(): void

@@ -21,24 +21,34 @@ final class Mascheratore
     /** Un nome dopo una formula: parola con la maiuscola, iniziale con il punto, sigla a punti (S.n.c.), o un «[nome]» già messo dal dizionario (che gira prima delle formule): per la formula è una parola come le altre. */
     private const PAROLA = '\[nome\]|\p{Lu}(?:\.\p{L})+\.?|\p{Lu}\.|\p{Lu}[\p{L}\'’]+';
 
-    /** Una persona: fino a cinque parole, con le particelle minuscole in mezzo («Maria Luisa de Rossi»). */
-    private const PERSONA = '(?:'.self::PAROLA.')(?:\s+(?:(?:de|del|della|dei|degli|di|van|von|la|lo)\s+)?(?:'.self::PAROLA.')){0,4}';
+    /** Una persona: fino a otto parole, con le particelle minuscole in mezzo («Maria Luisa de Rossi»). */
+    private const PERSONA = '(?:'.self::PAROLA.')(?:\s+(?:(?:de|del|della|dei|degli|di|van|von|la|lo)\s+)?(?:'.self::PAROLA.')){0,7}';
+
+    /** Tra due persone: «E», «&», virgola o barra. */
+    private const SEPARATORE = '(?:\s+[eE&]\s+|\s*[,\/]\s*)';
 
     /** Dove il nome finisce: parole che nei testi bancari seguono il nome, e non lo sono (nei testi tutto maiuscolo la maiuscola non le distingue dal nome). */
     private const FINE_DEL_NOME = [
-        'per', 'causale', 'rif', 'riferimento', 'cro', 'trn', 'saldo', 'iban',
+        'per', 'socio', 'socia', 'soci', 'palio', 'bolletta', 'bollette', 'utenza', 'utenze', 'fornitura', 'energia', 'canone', 'assicurazione', 'polizza', 'imposta', 'tassa', 'multa', 'biglietto', 'biglietti', 'gita', 'festa', 'serata', 'pranzo', 'merenda', 'acquisto', 'ricarica', 'stipendio', 'causale', 'rif', 'riferimento', 'cro', 'trn', 'saldo', 'iban',
         'quota', 'quote', 'rimborso', 'contributo', 'sponsorizzazione', 'acconto', 'iscrizione', 'cena', 'affitto', 'compenso', 'pagamento', 'fattura', 'spese',
         'donazione', 'offerta', 'tessera', 'tesseramento', 'rata', 'anticipo', 'abbonamento', 'cauzione', 'caparra', 'ricevuta', 'lezione',
     ];
 
+    /** Forme societarie e del terzo settore: stanno in fondo al nome dell'ente («Panificio Rossi S.n.c.»), quindi salvano il pezzo ovunque compaiano (senza punti e maiuscole). */
+    private const FORME_DELL_ENTE = ['srl', 'spa', 'snc', 'sas', 'sapa', 'aps', 'odv', 'ets', 'onlus', 'coop'];
+
     /**
-     * Parole di enti e aziende, che passano in chiaro (senza punti e maiuscole). «di» resta tra le particelle: «Pro Loco di Siena» lo salva la parola «loco», perché dopo «di»
-     * un luogo e un cognome («Di Siena») si scrivono uguali e nei testi tutto maiuscolo anche «DI» lo è.
+     * Parole di enti e aziende note: il pezzo passa in chiaro solo se una di loro lo apre, subito dopo la formula («ORD: GRUPPO PICCOLI», «A FAVORE DI PAYPAL»). Più avanti chiudono il nome
+     * («ROSSI MARIO GRUPPO PICCOLI»: il nome si maschera, l'ente resta; #93). «di» resta tra le particelle: «Pro Loco di Siena» lo salva «pro», perché dopo «di» un luogo e un cognome
+     * («Di Siena») si scrivono uguali e nei testi tutto maiuscolo anche «DI» lo è. Niente nomi di persona o cognomi comuni (italo, tim, leroy...).
+     * shortcut: le aziende sono i fornitori più frequenti; si allunga l'elenco quando lo storico perde un esempio per un fornitore che manca.
      */
     private const ENTI = [
-        'srl', 'spa', 'snc', 'sas', 'sapa', 'ssd', 'asd', 'aps', 'odv', 'ets', 'onlus', 'coop', 'cooperativa', 'societa', 'associazione', 'comune', 'banca', 'ditta', 'studio', 'fondazione',
-        'consorzio', 'parrocchia', 'contrada', 'loco', 'proloco', 'circolo', 'club', 'gruppo', 'comitato', 'polisportiva', 'scuola', 'istituto', 'unione', 'misericordia',
+        'ssd', 'asd', 'cooperativa', 'societa', 'associazione', 'comune', 'banca', 'ditta', 'studio', 'fondazione',
+        'consorzio', 'parrocchia', 'contrada', 'loco', 'proloco', 'pro', 'circolo', 'club', 'gruppo', 'comitato', 'polisportiva', 'scuola', 'istituto', 'unione', 'misericordia',
         'confraternita', 'diocesi', 'ente', 'museo', 'teatro', 'hotel', 'ristorante', 'osteria', 'trattoria',
+        'enel', 'eni', 'paypal', 'satispay', 'amazon', 'google', 'microsoft', 'vodafone', 'iliad', 'fastweb', 'telepass', 'aruba', 'siae', 'inps', 'poste', 'esselunga', 'conad',
+        'ikea', 'unicredit', 'intesa', 'sorgenia', 'estra', 'publiacqua', 'acea', 'unipol', 'generali', 'trenitalia', 'ryanair', 'booking', 'airbnb', 'stripe',
     ];
 
     private const ACCENTI = ['a' => 'àáâäã', 'e' => 'èéêë', 'i' => 'ìíîï', 'o' => 'òóôöõ', 'u' => 'ùúûü'];
@@ -77,9 +87,9 @@ final class Mascheratore
             $testo = preg_replace($nome, '[nome]', $testo);
         }
 
-        // Dopo la formula una persona, o più persone unite da «E» o «&» («ROSSI MARIO E BIANCHI LUCA»).
-        return preg_replace_callback('/('.self::FORMULE.')('.self::PERSONA.'(?:\s+[eE&]\s+'.self::PERSONA.')*)/u', function (array $m) {
-            $persone = preg_split('/(\s+[eE&]\s+)/u', $m[2], -1, PREG_SPLIT_DELIM_CAPTURE);
+        // Dopo la formula una persona, o più persone unite da «E», «&», virgola o barra («ROSSI MARIO E BIANCHI LUCA», «ROSSI MARIO/BIANCHI LUCA»).
+        return preg_replace_callback('/('.self::FORMULE.')('.self::PERSONA.'(?:'.self::SEPARATORE.self::PERSONA.')*)/u', function (array $m) {
+            $persone = preg_split('/('.self::SEPARATORE.')/u', $m[2], -1, PREG_SPLIT_DELIM_CAPTURE);
 
             return $m[1].implode('', array_map(fn (string $p, int $i) => $i % 2 === 0 ? $this->dopoLaFormula($p) : $p, $persone, array_keys($persone)));
         }, $testo);
@@ -128,13 +138,15 @@ final class Mascheratore
         $nome = [];
         foreach ($pezzi as $i => $pezzo) {
             $parola = mb_strtolower(str_replace('.', '', Str::ascii($pezzo)));
-            if ($i % 2 === 0 && in_array($parola, self::FINE_DEL_NOME, true)) {
-                break;
+            if ($i % 2 === 0) {
+                if (in_array($parola, self::FORME_DELL_ENTE, true) || ($i === 0 && in_array($parola, self::ENTI, true))) {
+                    return $candidato;
+                }
+                if (in_array($parola, self::FINE_DEL_NOME, true) || in_array($parola, self::ENTI, true)) {
+                    break;
+                }
             }
             $nome[] = $pezzo;
-            if ($i % 2 === 0 && in_array($parola, self::ENTI, true)) {
-                return $candidato;
-            }
         }
         $resto = implode('', array_slice($pezzi, count($nome)));
         $nome = rtrim(implode('', $nome));
