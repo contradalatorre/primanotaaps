@@ -290,6 +290,25 @@ class EsercizioStoricoTest extends TestCase
         $this->assertSame($testi, EsempioClassificazione::orderBy('data')->pluck('causale')->all());
     }
 
+    public function test_la_migrazione_nuova_riapplica_le_regole_e_si_puo_rilanciare(): void
+    {
+        $this->utenteCon('Consigliere', [], ['name' => 'Giulia Bianchi']);
+        $testi = ['ORD: ROSSI MARIO GRUPPO PICCOLI' => 'ORD: [nome] GRUPPO PICCOLI', 'ORD: ROSSI MARIO/BIANCHI LUCA' => 'ORD: [nome]/[nome]', 'ORD: ENEL ENERGIA BOLLETTA' => 'ORD: ENEL ENERGIA BOLLETTA'];
+        foreach (array_keys($testi) as $i => $testo) {
+            EsempioClassificazione::create([
+                'verso' => 'uscita', 'causale' => $testo, 'descrizione' => $testo, 'data' => '2025-03-0'.($i + 1),
+                'tipologia_id' => Tipologia::where('nome', 'Assicurazioni')->value('id'), 'area' => 'E',
+            ]);
+        }
+
+        foreach ([1, 2] as $_) {
+            (require database_path('migrations/2026_12_28_100000_rimaschera_esempi_classificazione.php'))->up();
+
+            $this->assertSame(array_values($testi), EsempioClassificazione::orderBy('data')->pluck('descrizione')->all());
+            $this->assertSame(array_values($testi), EsempioClassificazione::orderBy('data')->pluck('causale')->all());
+        }
+    }
+
     public function test_gli_esempi_alimentano_lo_storico_delle_proposte_su_un_movimento_del_2026(): void
     {
         $url = $this->anteprimaUrl($this->carica($this->foglio('xlsx', $this->schede())));
