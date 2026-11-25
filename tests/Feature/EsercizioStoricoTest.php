@@ -331,6 +331,25 @@ class EsercizioStoricoTest extends TestCase
         $this->assertNull(Storico::migliore(Storico::archivio(), $movimento));
     }
 
+    /** Un esempio che, tolto il nome, ha una sola parola utile (#93): vale 1.0 con qualunque bonifico che finisce allo stesso modo, quindi da solo non si propone. */
+    public function test_un_esempio_con_una_sola_parola_utile_si_propone_solo_con_la_stessa_causale(): void
+    {
+        $esempio = EsempioClassificazione::create([
+            'verso' => 'uscita', 'causale' => 'BONIFICO DA [nome]', 'descrizione' => 'BONIFICO DA [nome] RIMBORSO', 'data' => '2025-03-01',
+            'tipologia_id' => Tipologia::where('nome', 'Assicurazioni')->value('id'), 'area' => 'E',
+        ]);
+        $cassa = Conto::factory()->create(['aperto_il' => '2026-01-01', 'saldo_iniziale' => 0]);
+        $nuovo = fn (array $extra) => Movimento::factory()->create($extra + ['conto_id' => $cassa->id, 'verso' => 'uscita', 'importo' => 3000, 'data' => '2026-03-02', 'stato' => 'da_classificare']);
+
+        $altraCausale = $nuovo(['descrizione' => 'BONIFICO DA NERI LUCA RIMBORSO', 'causale' => 'GIROCONTO']);
+        $senzaCausale = $nuovo(['descrizione' => 'BONIFICO DA NERI LUCA RIMBORSO', 'causale' => null]);
+        $stessaCausale = $nuovo(['descrizione' => 'BONIFICO DA NERI LUCA RIMBORSO', 'causale' => 'BONIFICO DA NERI LUCA']);
+
+        $this->assertNull(Storico::migliore(Storico::archivio(), $altraCausale));
+        $this->assertNull(Storico::migliore(Storico::archivio(), $senzaCausale));
+        $this->assertTrue(Storico::migliore(Storico::archivio(), $stessaCausale)?->esempio?->is($esempio) ?? false);
+    }
+
     public function test_il_dizionario_degli_utenti_si_costruisce_una_volta_per_esecuzione(): void
     {
         $this->utenteCon('Consigliere', [], ['name' => 'Giulia Bianchi']);
