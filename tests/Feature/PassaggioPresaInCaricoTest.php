@@ -2,12 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Consegne\Sezioni;
 use App\ConteDiCassa;
 use App\Mail\PassaggioDiConsegne;
 use App\Models\Assegnazione;
 use App\Models\Conto;
 use App\Models\Errore;
 use App\Models\Passaggio;
+use App\Models\PassaggioRiserva;
 use App\Models\Ruolo;
 use App\Models\TesoriereInCarica;
 use App\Models\User;
@@ -59,7 +61,7 @@ class PassaggioPresaInCaricoTest extends TestCase
 
     private function esito(string $esito = 'consigliere', array $altro = [], ?User $chi = null)
     {
-        return $this->actingAs($chi ?? $this->admin)->post(route('passaggio.esito', $this->passaggio), ['esito' => $esito] + $altro);
+        return $this->actingAs($chi ?? $this->admin)->withSession(['auth.password_confirmed_at' => now()->unix()])->post(route('passaggio.esito', $this->passaggio), ['esito' => $esito] + $altro);
     }
 
     private function nomiRuoli(User $utente): array
@@ -209,6 +211,7 @@ class PassaggioPresaInCaricoTest extends TestCase
     {
         // L'uscente è anche l'unico Amministratore (senza scadenza): niente accesso per lui lascerebbe il sistema senza.
         $this->assegna($this->uscente, 'Amministratore');
+        $this->uscente->unsetRelation('assegnazioniAttive'); // il test riusa lo stesso oggetto: i permessi già letti sono quelli di prima
         $this->admin->assegnazioni()->delete();
         $this->esito('nessuno', chi: $this->uscente);
 
@@ -259,5 +262,99 @@ class PassaggioPresaInCaricoTest extends TestCase
 
         $this->assertSame('Nora Rossi', TesoriereInCarica::attuale()->utente->name);
         $this->actingAs($this->nuovo)->get('/esercizi/2027/modello-d/pdf')->assertOk();
+    }
+
+    public function test_la_scelta_per_l_uscente_e_un_azione_delicata_che_chiede_un_accesso_recente(): void
+    {
+        $this->actingAs($this->admin)->withSession(['auth.password_confirmed_at' => now()->subHours(2)->unix()])->post(route('passaggio.esito', $this->passaggio), ['esito' => 'consigliere'])->assertRedirect(route('riautentica'));
+
+        $this->assertNull($this->passaggio->fresh()->esito_uscente);
+    }
+
+    /** #28: un passaggio lo gestisce un Amministratore diverso dal nuovo tesoriere, anche per la scelta sull'uscente, l'annullamento e l'elenco degli elementi. */
+    public function test_il_nuovo_tesoriere_anche_se_amministratore_non_sceglie_non_annulla_e_non_cambia_l_elenco(): void
+    {
+        $this->assegna($this->nuovo, 'Amministratore');
+
+        $this->esito(chi: $this->nuovo)->assertForbidden();
+        $this->actingAs($this->nuovo)->post(route('passaggio.annulla', $this->passaggio), ['motivo' => 'No'])->assertForbidden();
+        $this->actingAs($this->nuovo)->post(route('passaggio.elemento.aggiungi', $this->passaggio), ['nome' => 'Extra'])->assertForbidden();
+        $this->actingAs($this->nuovo)->get(route('passaggio.mostra', $this->passaggio))->assertOk()->assertDontSee('Annulla il passaggio')->assertDontSee('Salva la scelta');
+
+        $passaggio = $this->passaggio->fresh();
+        $this->assertSame(['consegnato', null], [$passaggio->stato, $passaggio->esito_uscente]);
+        $this->esito()->assertSessionHasNoErrors(); // un altro Amministratore sì
+    }
+
+    public function test_senza_piu_assegnazioni_il_nuovo_non_firma_la_presa_in_carico(): void
+    {
+        $this->esito();
+        $this->actingAs($this->nuovo)->get(route('passaggio.mostra', $this->passaggio))->assertOk(); // i suoi permessi sono già in memoria: la revoca arriva dopo
+        $this->nuovo->assegnazioni()->delete();
+
+        $this->firma($this->nuovo, 'passaggio.presa')->assertForbidden();
+
+        $this->assertSame('consegnato', $this->passaggio->fresh()->stato);
+        $this->assertSame($this->uscente->id, TesoriereInCarica::attuale()->user_id);
+    }
+
+    private function presoInCaricoConUnaRiserva(): PassaggioRiserva
+    {
+        $this->actingAs($this->nuovo)->post(route('passaggio.riserva.aggiungi', $this->passaggio), ['voce' => 'backup', 'testo' => 'Il backup è vecchio']);
+        $this->esito();
+        $this->firma($this->nuovo, 'passaggio.presa');
+
+        return $this->passaggio->riserve()->sole();
+    }
+
+    public function test_senza_piu_assegnazioni_il_tesoriere_in_carica_non_scioglie_le_riserve(): void
+    {
+        $riserva = $this->presoInCaricoConUnaRiserva();
+        $this->actingAs($this->nuovo)->get(route('passaggio.mostra', $this->passaggio))->assertOk();
+        $this->nuovo->assegnazioni()->delete();
+
+        $this->actingAs($this->nuovo)->post(route('passaggio.riserva.scioglie', $riserva->id))->assertForbidden();
+
+        $this->assertNull($riserva->fresh()->sciolta_il);
+    }
+
+    /** A→B con una riserva, poi B→C: la riserva di B è ancora aperta, e a scioglierla è C, il tesoriere in carica di adesso. */
+    public function test_una_riserva_orfana_dopo_un_secondo_passaggio_la_scioglie_il_tesoriere_in_carica_di_adesso(): void
+    {
+        $riserva = $this->presoInCaricoConUnaRiserva();
+        $terzo = $this->utenteCon('Tesoriere', utente: ['name' => 'Tea Viola']);
+        TesoriereInCarica::create(['user_id' => $terzo->id, 'dal' => now()]);
+
+        $this->actingAs($this->nuovo)->post(route('passaggio.riserva.scioglie', $riserva->id))->assertForbidden(); // non è più in carica
+        $this->actingAs($terzo)->get(route('passaggio.mostra', $this->passaggio))->assertOk()->assertSee('Sciogli la riserva');
+        $this->actingAs($terzo)->post(route('passaggio.riserva.scioglie', $riserva->id), ['nota' => 'Rifatto'])->assertRedirect();
+
+        $this->assertSame($terzo->id, $riserva->fresh()->sciolta_da);
+    }
+
+    public function test_il_pdf_dell_istantanea_non_legge_i_nomi_dal_vivo(): void
+    {
+        $cassa = Conto::where('tipo', 'cassa')->sole();
+        $this->actingAs($this->nuovo)->post(route('passaggio.riserva.aggiungi', $this->passaggio), ['voce' => 'conto:'.$cassa->id, 'testo' => 'Da riguardare']);
+        $this->esito();
+        $this->firma($this->nuovo, 'passaggio.presa');
+
+        $cassa->update(['nome' => 'Cassa rinominata dopo']);
+
+        $passaggio = $this->passaggio->fresh();
+        $sezioni = json_encode(Sezioni::da($passaggio->istantanea, $passaggio));
+        $this->assertStringContainsString('Conto: Cassa festa', $sezioni);
+        $this->assertStringNotContainsString('Cassa rinominata dopo', $sezioni);
+    }
+
+    public function test_dopo_la_presa_in_carico_l_uscente_senza_accesso_non_legge_ne_la_pagina_ne_l_istantanea(): void
+    {
+        $this->esito('nessuno');
+        $this->actingAs($this->uscente)->get(route('passaggio.mostra', $this->passaggio))->assertOk(); // finché è in corso, le parti leggono
+
+        $this->firma($this->nuovo, 'passaggio.presa');
+
+        $this->actingAs($this->uscente->fresh())->get(route('passaggio.mostra', $this->passaggio))->assertForbidden();
+        $this->actingAs($this->uscente->fresh())->get(route('passaggio.istantanea', $this->passaggio))->assertNotFound();
     }
 }

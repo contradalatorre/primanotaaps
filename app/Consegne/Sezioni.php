@@ -59,7 +59,7 @@ final class Sezioni
         $sezioni[] = ['titolo' => 'Elementi esterni', 'colonne' => ['Elemento', 'Stato', 'Nota'], 'righe' => array_map(fn ($x) => $riga($x['nome'], Passaggio::STATI_ELEMENTO[$x['stato']], $x['nota'] ?? ''), $p['elementi'])];
 
         $sezioni[] = ['titolo' => 'Riserve del nuovo tesoriere', 'colonne' => ['Voce', 'Riserva', 'Di'], 'righe' => $p['riserve'] === [] ? [$testo('Nessuna riserva.')]
-            : array_map(fn ($r) => $riga(Passaggi::etichettaVoce($r['voce'], $passaggio), $r['testo'], $r['automatica'] ? 'automatica' : $r['da']), $p['riserve'])];
+            : array_map(fn ($r) => $riga($r['etichetta'], $r['testo'], $r['automatica'] ? 'automatica' : $r['da']), $p['riserve'])];
 
         return $sezioni;
     }

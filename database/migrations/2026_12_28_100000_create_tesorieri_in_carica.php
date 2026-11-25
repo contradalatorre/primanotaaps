@@ -13,7 +13,7 @@ return new class extends Migration
         Schema::create('tesorieri_in_carica', function (Blueprint $table) {
             $table->id();
             $table->foreignId('user_id')->constrained('users');
-            $table->date('dal');
+            $table->dateTime('dal'); // con l'ora: una presa in carico nello stesso giorno di un'approvazione, ma dopo, non cambia chi l'ha predisposta
             $table->unsignedBigInteger('passaggio_id')->nullable(); // il passaggio che l'ha fatto in carica; vuoto per quello indicato al primo avvio
             $table->foreignId('indicato_da')->nullable()->constrained('users'); // solo al primo avvio
             // Il primo avvio avviene una volta sola: 1 per la riga indicata dall'Amministratore, vuoto per le altre. L'unicità lo fa rispettare anche a due richieste

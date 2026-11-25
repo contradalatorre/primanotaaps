@@ -21,7 +21,7 @@ final class Tesoreria
     public static function puoLeggere(User $utente, ?Passaggio $passaggio = null): bool
     {
         return $utente->puo(Permesso::VedereRegistroModifiche) || $utente->puo(Permesso::VedereStoriaMovimento) || $utente->puo(Permesso::GestirePassaggioConsegne)
-            || ($passaggio !== null && in_array($utente->id, [$passaggio->uscente_id, $passaggio->nuovo_id], true)); // le parti leggono la loro pagina qualunque ruolo abbiano
+            || ($passaggio?->inCorso() && in_array($utente->id, [$passaggio->uscente_id, $passaggio->nuovo_id], true)); // le parti leggono la loro pagina qualunque ruolo abbiano, ma solo finché il passaggio è in corso: dopo vale il permesso di tutti
     }
 
     /** Chi può essere tesoriere in carica: una persona dell'associazione che entra con il suo account, non un esterno né l'account di emergenza. */
@@ -48,11 +48,11 @@ final class Tesoreria
             }
 
             try {
-                $riga = TesoriereInCarica::create(['user_id' => $userId, 'dal' => today(), 'indicato_da' => $da->id, 'iniziale' => 1]);
+                $riga = TesoriereInCarica::create(['user_id' => $userId, 'dal' => now(), 'indicato_da' => $da->id, 'iniziale' => 1]);
             } catch (UniqueConstraintViolationException) {
                 throw ValidationException::withMessages(['user_id' => 'Il tesoriere in carica è già indicato: per cambiarlo si avvia un passaggio di consegne.']);
             }
-            RegistroModifica::registra($da, $riga, 'indicato', null, ['user_id' => $userId, 'dal' => today()->toDateString()]);
+            RegistroModifica::registra($da, $riga, 'indicato', null, ['user_id' => $userId, 'dal' => now()->toDateString()]);
 
             return $riga;
         });

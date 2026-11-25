@@ -84,7 +84,7 @@ final class Passaggi
         $passaggio = DB::transaction(function () use ($da, $passaggio, $motivo) {
             $passaggio = Passaggio::lockForUpdate()->findOrFail($passaggio->id);
             $da->unsetRelation('assegnazioniAttive');
-            abort_unless($da->puo(Permesso::GestirePassaggioConsegne), 403);
+            abort_unless(self::gestisce($da, $passaggio), 403);
             if (! $passaggio->inCorso()) {
                 throw self::rifiuta('stato', 'Il passaggio è '.$passaggio->etichettaStato().': si annulla solo prima della presa in carico.');
             }
@@ -113,7 +113,7 @@ final class Passaggi
     public static function scegliEsito(User $da, Passaggio $passaggio, string $esito, ?string $scadeIl): Passaggio
     {
         return self::sottoBlocco($da, $passaggio, function (Passaggio $passaggio) use ($da, $esito, $scadeIl) {
-            abort_unless($da->puo(Permesso::GestirePassaggioConsegne), 403);
+            abort_unless(self::gestisce($da, $passaggio), 403);
             if (! $passaggio->inCorso()) {
                 throw self::rifiuta('esito', 'La scelta si fa finché il passaggio è in corso: dopo la presa in carico l’accesso dell’uscente si cambia dalla pagina degli utenti.');
             }
@@ -144,7 +144,7 @@ final class Passaggi
     public static function prendiInCarico(User $da, Passaggio $passaggio): Passaggio
     {
         $passaggio = self::sottoBlocco($da, $passaggio, function (Passaggio $passaggio) use ($da) {
-            abort_unless($da->id === $passaggio->nuovo_id, 403);
+            abort_unless(self::parte($da, $passaggio->nuovo_id), 403);
             if ($passaggio->stato !== 'consegnato') {
                 throw self::rifiuta('stato', $passaggio->stato === 'avviato' ? 'L’uscente non ha ancora firmato la consegna.' : 'Il passaggio è '.$passaggio->etichettaStato().': la presa in carico si firma una volta sola, dopo la consegna.');
             }
@@ -154,13 +154,13 @@ final class Passaggi
             $legate = $passaggio->riserve()->pluck('voce')->all();
             $mancano = self::casseSenzaConta($passaggio)->reject(fn (Conto $c) => in_array('conta:'.$c->id, $legate, true));
             if ($mancano->isNotEmpty()) {
-                throw self::rifiuta('conta', 'Serve la conta di cassa congiunta, o una riserva con il motivo, per: '.$mancano->pluck('nome')->join(', ').'.');
+                throw self::rifiuta('conta', 'Serve la conta di cassa congiunta alla data della consegna, o una riserva con il motivo, per: '.$mancano->pluck('nome')->join(', ').'.');
             }
 
             $passaggio->update(['stato' => 'preso_in_carico', 'in_corso' => null, 'preso_in_carico_il' => now()]);
             // L'istantanea prima di cambiare l'accesso dell'uscente: «chi ha accesso» è com'era al momento della firma.
             $passaggio->update(['istantanea' => Pagina::completa($passaggio)]);
-            TesoriereInCarica::create(['user_id' => $passaggio->nuovo_id, 'dal' => today(), 'passaggio_id' => $passaggio->id]);
+            TesoriereInCarica::create(['user_id' => $passaggio->nuovo_id, 'dal' => now(), 'passaggio_id' => $passaggio->id]);
             self::applicaEsito($passaggio);
             RegistroModifica::registra($da, $passaggio, 'preso_in_carico', ['stato' => 'consegnato'], ['stato' => 'preso_in_carico', 'riserve' => $passaggio->riserve()->count(), 'esito_uscente' => $passaggio->esito_uscente]);
 
@@ -216,7 +216,8 @@ final class Passaggi
     }
 
     /**
-     * Il nuovo tesoriere scioglie una riserva, con data e nota (#28): da quel momento non è più aperta, e smette di comparire nello stato del sistema e nei promemoria.
+     * Il tesoriere in carica scioglie una riserva, con data e nota (#28): da quel momento non è più aperta, e smette di comparire nello stato del sistema e nei promemoria.
+     * È quello di adesso, non per forza il nuovo di quel passaggio: dopo un secondo passaggio la riserva di prima non resta senza nessuno che possa scioglierla.
      *
      * @throws ValidationException sotto `riserva`
      */
@@ -225,7 +226,9 @@ final class Passaggi
         $passaggio = Passaggio::findOrFail($riserva->passaggio_id);
 
         return self::sottoBlocco($da, $passaggio, function (Passaggio $passaggio) use ($da, $riserva, $nota) {
-            abort_unless($da->id === $passaggio->nuovo_id && $passaggio->stato === 'preso_in_carico', 403);
+            // A riga bloccata, come `avvia`: una presa in carico che arriva insieme aspetta qui.
+            $inCarica = TesoriereInCarica::orderByDesc('id')->lockForUpdate()->first();
+            abort_unless($inCarica?->user_id === $da->id && $da->puo(Permesso::Vedere) && $passaggio->stato === 'preso_in_carico', 403);
             $riserva = $passaggio->riserve()->lockForUpdate()->findOrFail($riserva->id);
             if ($riserva->sciolta_il !== null) {
                 throw self::rifiuta('riserva', 'La riserva è già sciolta.');
@@ -275,16 +278,16 @@ final class Passaggi
             if ($passaggio->stato !== 'avviato') {
                 throw self::rifiuta('stato', 'Il passaggio è '.$passaggio->etichettaStato().': la consegna si firma una volta sola, quando è avviato.');
             }
-            $senza = $da->id !== $passaggio->uscente_id;
-            // L'uscente firma da sé; al suo posto firma solo un Amministratore che non è il nuovo tesoriere, e deve dirlo (non succede per un clic sbagliato).
-            abort_unless(! $senza || ($alPostoDelUscente && $da->id !== $passaggio->nuovo_id && $da->puo(Permesso::GestirePassaggioConsegne)), 403);
+            // L'uscente firma da sé, se ha ancora l'accesso; al suo posto firma solo un Amministratore che non è il nuovo tesoriere, e deve dirlo (non succede per un clic sbagliato).
+            $senza = ! self::parte($da, $passaggio->uscente_id);
+            abort_unless(! $senza || ($alPostoDelUscente && self::gestisce($da, $passaggio)), 403);
 
             $casse = self::casseSenzaConta($passaggio);
             $legate = $passaggio->riserve()->pluck('voce')->all();
             if (! $senza) {
                 $mancano = $casse->reject(fn (Conto $c) => in_array('conta:'.$c->id, $legate, true));
                 if ($mancano->isNotEmpty()) {
-                    throw self::rifiuta('conta', 'Serve la conta di cassa congiunta, o una riserva con il motivo, per: '.$mancano->pluck('nome')->join(', ').'.');
+                    throw self::rifiuta('conta', 'Serve la conta di cassa congiunta alla data della consegna, o una riserva con il motivo, per: '.$mancano->pluck('nome')->join(', ').'.');
                 }
             } else {
                 $automatiche = $casse->map(fn (Conto $c) => ['conta:'.$c->id, 'Conta di cassa congiunta non fatta: consegna senza il tesoriere uscente.'])->all();
@@ -322,8 +325,8 @@ final class Passaggi
     public static function aggiungiRiserva(User $da, Passaggio $passaggio, string $voce, string $testo): PassaggioRiserva
     {
         return self::sottoBlocco($da, $passaggio, function (Passaggio $passaggio) use ($da, $voce, $testo) {
-            $uscenteAvviato = $passaggio->stato === 'avviato' && $da->id === $passaggio->uscente_id;
-            $nuovoConsegnato = $passaggio->stato === 'consegnato' && $da->id === $passaggio->nuovo_id;
+            $uscenteAvviato = $passaggio->stato === 'avviato' && self::parte($da, $passaggio->uscente_id);
+            $nuovoConsegnato = $passaggio->stato === 'consegnato' && self::parte($da, $passaggio->nuovo_id);
             abort_unless($uscenteAvviato || $nuovoConsegnato, 403);
             $testo = trim($testo);
             if ($testo === '') {
@@ -358,7 +361,7 @@ final class Passaggi
     public static function scriviLettera(User $da, Passaggio $passaggio, ?string $testo): Passaggio
     {
         return self::sottoBlocco($da, $passaggio, function (Passaggio $passaggio) use ($da, $testo) {
-            abort_unless($da->id === $passaggio->uscente_id, 403);
+            abort_unless(self::parte($da, $passaggio->uscente_id), 403);
             if ($passaggio->stato !== 'avviato') {
                 throw self::rifiuta('lettera', 'La lettera si scrive finché il passaggio è avviato: dopo la consegna il testo è fermo.');
             }
@@ -370,14 +373,26 @@ final class Passaggi
         });
     }
 
-    /** Chi segna lo stato di un elemento esterno: le parti e chi gestisce il passaggio; dopo la presa in carico il nuovo (ora in carica) e chi gestisce, l'uscente non più. */
+    /** Chi segna lo stato di un elemento esterno: le parti e chi gestisce il passaggio; dopo la presa in carico il tesoriere in carica di adesso e chi gestisce, l'uscente non più. */
     public static function puoSegnare(User $utente, Passaggio $passaggio): bool
     {
         return match ($passaggio->stato) {
-            'avviato', 'consegnato' => $utente->id === $passaggio->uscente_id || $utente->id === $passaggio->nuovo_id || $utente->puo(Permesso::GestirePassaggioConsegne),
-            'preso_in_carico' => $utente->id === $passaggio->nuovo_id || $utente->puo(Permesso::GestirePassaggioConsegne),
+            'avviato', 'consegnato' => self::parte($utente, $passaggio->uscente_id) || self::parte($utente, $passaggio->nuovo_id) || $utente->puo(Permesso::GestirePassaggioConsegne),
+            'preso_in_carico' => TesoriereInCarica::attuale()?->user_id === $utente->id || $utente->puo(Permesso::GestirePassaggioConsegne),
             default => false,
         };
+    }
+
+    /** Chi è una delle parti e ha ancora l'accesso: una revoca arrivata dopo l'avvio vale (le assegnazioni si rileggono a riga bloccata, `sottoBlocco`). */
+    public static function parte(User $utente, int $parteId): bool
+    {
+        return $utente->id === $parteId && $utente->puo(Permesso::Vedere);
+    }
+
+    /** Chi gestisce il passaggio: un Amministratore diverso dal nuovo tesoriere (#28), che non decide su ciò che firma. */
+    public static function gestisce(User $utente, Passaggio $passaggio): bool
+    {
+        return $utente->id !== $passaggio->nuovo_id && $utente->puo(Permesso::GestirePassaggioConsegne);
     }
 
     /**
@@ -430,7 +445,7 @@ final class Passaggi
 
     private static function elencoModificabile(User $da, Passaggio $passaggio): void
     {
-        abort_unless($da->puo(Permesso::GestirePassaggioConsegne), 403);
+        abort_unless(self::gestisce($da, $passaggio), 403);
         if (! $passaggio->inCorso()) {
             throw self::rifiuta('elemento', 'L’elenco degli elementi esterni si cambia finché il passaggio è in corso.');
         }

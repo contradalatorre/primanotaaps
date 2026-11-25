@@ -60,13 +60,14 @@ class Passaggio extends Model
 
     /**
      * La conta congiunta di una cassa per questo passaggio: una conta di cassa con i due nomi, quelli dell'uscente e del nuovo (in un ordine o nell'altro), scritta dopo
-     * l'avvio. È la conta di sempre (`ConteDiCassa::registra`, con `contata_con`): non c'è un secondo modo di contare.
+     * l'avvio e con la data della consegna (#28: «alla data della consegna», senza tolleranza): finché non è firmata è oggi, dopo è il giorno della firma. È la conta di sempre
+     * (`ConteDiCassa::registra`, con `contata_con`): non c'è un secondo modo di contare.
      */
     public function contaCongiunta(Conto $conto): ?ContaDiCassa
     {
         $parti = [$this->uscente_id, $this->nuovo_id];
 
-        return $conto->conte()->whereIn('contata_da', $parti)->whereIn('contata_con', $parti)->where('created_at', '>=', $this->avviato_il)->where('data', '>=', $this->avviato_il->toDateString())
+        return $conto->conte()->whereIn('contata_da', $parti)->whereIn('contata_con', $parti)->where('created_at', '>=', $this->avviato_il)->whereDate('data', ($this->consegnato_il ?? now())->toDateString())
             ->with('contataDa', 'contataCon')->latest('id')->first()?->setRelation('conto', $conto);
     }
 

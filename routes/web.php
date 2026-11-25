@@ -273,7 +273,7 @@ Route::middleware(['auth', VerificaAccountGoogle::class, ProvaMiddleware::class]
         Route::post('/passaggi/{passaggio}/consegna', [PassaggioController::class, 'consegna'])->name('passaggio.consegna');
         Route::post('/passaggi/{passaggio}/presa-in-carico', [PassaggioController::class, 'prendiInCarico'])->name('passaggio.presa');
     });
-    Route::post('/passaggi/{passaggio}/uscente', [PassaggioController::class, 'esito'])->middleware('can:gestire_passaggio_consegne')->name('passaggio.esito');
+    Route::post('/passaggi/{passaggio}/uscente', [PassaggioController::class, 'esito'])->middleware(['can:gestire_passaggio_consegne', 'password.confirm:riautentica'])->name('passaggio.esito');
     Route::post('/passaggi/{passaggio}/riserve', [PassaggioController::class, 'aggiungiRiserva'])->name('passaggio.riserva.aggiungi');
     Route::post('/riserve/{riserva}/scioglimento', [PassaggioController::class, 'sciogliRiserva'])->where('riserva', '[0-9]+')->name('passaggio.riserva.scioglie');
     Route::get('/passaggi/{passaggio}/istantanea.pdf', [PassaggioController::class, 'istantanea'])->name('passaggio.istantanea');

@@ -71,7 +71,7 @@ final class Pagina
                 'id' => $e->id, 'nome' => $e->nome, 'stato' => $e->stato, 'nota' => $e->nota, 'segnato_da' => $e->segnatoDa?->name, 'segnato_il' => $e->segnato_il?->toDateTimeString(),
             ])->all(),
             'riserve' => $passaggio->riserve->map(fn ($r) => [
-                'id' => $r->id, 'voce' => $r->voce, 'testo' => $r->testo, 'automatica' => $r->automatica, 'da' => $r->creataDa->name,
+                'id' => $r->id, 'voce' => $r->voce, 'etichetta' => Passaggi::etichettaVoce($r->voce, $passaggio), 'testo' => $r->testo, 'automatica' => $r->automatica, 'da' => $r->creataDa->name,
                 'sciolta_il' => $r->sciolta_il?->toDateTimeString(), 'sciolta_da' => $r->sciolta?->name, 'nota_scioglimento' => $r->nota_scioglimento,
             ])->all(),
         ];

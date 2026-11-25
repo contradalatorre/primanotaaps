@@ -15,7 +15,7 @@ class TesoriereInCarica extends Model
 
     protected function casts(): array
     {
-        return ['dal' => 'date'];
+        return ['dal' => 'datetime'];
     }
 
     public function utente(): BelongsTo
@@ -28,9 +28,9 @@ class TesoriereInCarica extends Model
         return static::with('utente')->orderByDesc('id')->first();
     }
 
-    /** Chi era in carica in una data: un prospetto approvato porta chi l'ha predisposto, non chi è in carica oggi. Vuoto se allora nessuno era stato indicato. */
-    public static function il(CarbonInterface $data): ?self
+    /** Chi era in carica in un momento (data e ora): un prospetto approvato porta chi l'ha predisposto, non chi è in carica oggi. Vuoto se allora nessuno era stato indicato. */
+    public static function il(CarbonInterface $quando): ?self
     {
-        return static::with('utente')->where('dal', '<=', $data->toDateString())->orderByDesc('id')->first();
+        return static::with('utente')->where('dal', '<=', $quando->toDateTimeString())->orderByDesc('id')->first();
     }
 }

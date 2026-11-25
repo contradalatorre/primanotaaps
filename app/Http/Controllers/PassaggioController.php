@@ -51,9 +51,9 @@ class PassaggioController extends Controller
         abort_unless(Tesoreria::puoLeggere($request->user(), $passaggio), 403);
 
         $utente = $request->user();
-        $amministratore = $utente->can('gestire_passaggio_consegne');
-        $uscente = $utente->id === $passaggio->uscente_id;
-        $nuovo = $utente->id === $passaggio->nuovo_id;
+        $amministratore = Passaggi::gestisce($utente, $passaggio); // l'Amministratore diverso dal nuovo tesoriere (#28)
+        $uscente = Passaggi::parte($utente, $passaggio->uscente_id);
+        $nuovo = Passaggi::parte($utente, $passaggio->nuovo_id);
         $passaggio->load('uscente', 'nuovo', 'avviatoDa', 'elementi');
         // In corso la pagina è dal vivo; dopo la presa in carico è l'istantanea con le parti che cambiano riletta dal vivo; annullato non ha niente da mostrare.
         $p = match ($passaggio->stato) {
@@ -84,8 +84,9 @@ class PassaggioController extends Controller
                 'consegna_al_posto' => $passaggio->stato === 'avviato' && $amministratore && ! $uscente && ! $nuovo,
                 'presa' => $passaggio->stato === 'consegnato' && $nuovo,
                 'esito' => $passaggio->inCorso() && $amministratore,
-                'scioglie' => $passaggio->stato === 'preso_in_carico' && $nuovo,
-                'drive' => $passaggio->stato === 'preso_in_carico' && $amministratore && $passaggio->drive_id === null,
+                'scioglie' => $passaggio->stato === 'preso_in_carico' && TesoriereInCarica::attuale()?->user_id === $utente->id,
+                'annulla' => $passaggio->inCorso() && $amministratore,
+                'drive' => $passaggio->stato === 'preso_in_carico' && $utente->can('gestire_passaggio_consegne') && $passaggio->drive_id === null,
             ],
         ]);
     }

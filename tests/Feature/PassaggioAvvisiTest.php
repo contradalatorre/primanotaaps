@@ -136,6 +136,8 @@ class PassaggioAvvisiTest extends TestCase
             Mail::assertSent(PromemoriaPassaggio::class, fn (PromemoriaPassaggio $m) => $m->hasTo($persona->email) && $m->riserve === 1 && $m->elementi === 1);
         }
         Mail::assertNotSent(PromemoriaPassaggio::class, fn (PromemoriaPassaggio $m) => $m->hasTo($this->uscente->email)); // l'uscente non è più in carica né Amministratore
+        // Le riserve possono venire da più passaggi: il testo non parla dell'«ultimo» e dice chi le scioglie.
+        Mail::assertSent(PromemoriaPassaggio::class, fn (PromemoriaPassaggio $m) => $m->assertSeeInText('Dopo i passaggi di consegne') && $m->assertSeeInText('le scioglie il tesoriere in carica') && $m->assertDontSeeInText('ultimo passaggio'));
     }
 
     public function test_il_promemoria_non_parte_senza_riserve_aperte_ne_elementi_in_sospeso(): void

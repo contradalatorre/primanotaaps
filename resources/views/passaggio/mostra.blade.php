@@ -90,17 +90,15 @@
         </section>
     @endif
 
-    @can('gestire_passaggio_consegne')
-        @if ($passaggio->inCorso())
-            <section aria-label="Annullamento" id="annullamento">
-                <h2>Annulla il passaggio</h2>
-                <form method="POST" action="{{ route('passaggio.annulla', $passaggio) }}" class="modulo modulo-stretto">
-                    @csrf
-                    <label>Motivo <textarea name="motivo" rows="2" maxlength="2000" required>{{ old('motivo') }}</textarea></label>
-                    @error('motivo') <p class="errore" role="alert">{{ $message }}</p> @enderror
-                    <button type="submit" class="bottone">Annulla il passaggio</button>
-                </form>
-            </section>
-        @endif
-    @endcan
+    @if ($azioni['annulla'])
+        <section aria-label="Annullamento" id="annullamento">
+            <h2>Annulla il passaggio</h2>
+            <form method="POST" action="{{ route('passaggio.annulla', $passaggio) }}" class="modulo modulo-stretto">
+                @csrf
+                <label>Motivo <textarea name="motivo" rows="2" maxlength="2000" required>{{ old('motivo') }}</textarea></label>
+                @error('motivo') <p class="errore" role="alert">{{ $message }}</p> @enderror
+                <button type="submit" class="bottone">Annulla il passaggio</button>
+            </form>
+        </section>
+    @endif
 @endsection

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\ConteDiCassa;
+use App\Consegne\Passaggi;
 use App\Models\Conto;
 use App\Models\Passaggio;
 use App\Models\RegistroModifica;
@@ -135,6 +136,31 @@ class PassaggioConsegnaTest extends TestCase
 
         $this->assertSame('avviato', $this->passaggio->fresh()->stato);
         $this->assertSame(0, $this->passaggio->riserve()->count());
+    }
+
+    public function test_senza_piu_assegnazioni_l_uscente_non_firma_la_consegna_da_se(): void
+    {
+        $this->contaCongiunta();
+        $this->actingAs($this->uscente)->get(route('passaggio.mostra', $this->passaggio))->assertOk(); // i suoi permessi sono già in memoria: la revoca arriva dopo
+        $this->uscente->assegnazioni()->delete();
+
+        $this->firma($this->uscente, 'passaggio.consegna')->assertForbidden();
+
+        $this->assertSame('avviato', $this->passaggio->fresh()->stato);
+    }
+
+    /** #28: la conta congiunta è «alla data della consegna»; fatta il giorno prima non vale, e una volta consegnato vale la data della consegna, non quella della presa in carico. */
+    public function test_la_conta_congiunta_vale_alla_data_della_consegna(): void
+    {
+        $this->contaCongiunta(); // 1 marzo
+        $this->travelTo('2027-03-02 09:00');
+
+        $this->firma($this->uscente, 'passaggio.consegna')->assertSessionHasErrors('conta');
+
+        ConteDiCassa::registra($this->uscente, $this->cassa->id, '2027-03-02', 0, false, null, $this->nuovo->id);
+        $this->firma($this->uscente, 'passaggio.consegna')->assertSessionHasNoErrors();
+        $this->travelTo('2027-03-09 09:00'); // la presa in carico può venire giorni dopo: la conta resta quella della consegna
+        $this->assertSame([], Passaggi::casseSenzaConta($this->passaggio->fresh())->all());
     }
 
     public function test_la_consegna_si_firma_una_volta_sola(): void

@@ -17,12 +17,14 @@ use App\Models\Movimento;
 use App\Models\RaccoltaOccasionale;
 use App\Models\RegistroModifica;
 use App\Models\RigaFigurativa;
+use App\Models\TesoriereInCarica;
 use App\Models\Tipologia;
 use App\Models\User;
 use App\Models\VersioneEsercizio;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
+use Tests\TestoDelPdf;
 
 /** Il deposito al RUNTS (#60, #12, #18): PDF/A di deposito, data dell'invio, istantanea immutabile, movimenti bloccati. Dati inventati. */
 class DepositoRuntsTest extends TestCase
@@ -485,6 +487,72 @@ class DepositoRuntsTest extends TestCase
 
         // L'istantanea riletta dal database (colonna JSON: MySQL riordina le chiavi) stampa lo stesso piede del file firmato e inviato.
         $this->assertSame($prima, Deposito::piede(Deposito::istantanea(2026)));
+    }
+
+    /** Mario è in carica dall'inizio dell'anno; il 20 aprile approva (alle 10), e il pomeriggio dello stesso giorno Nora prende in carico la tesoreria. */
+    private function marioPoiNora(): void
+    {
+        $mario = $this->utenteCon('Tesoriere', utente: ['name' => 'Mario Blu']);
+        $nora = $this->utenteCon('Tesoriere', utente: ['name' => 'Nora Rossi']);
+        TesoriereInCarica::create(['user_id' => $mario->id, 'dal' => '2027-01-01 00:00:00', 'iniziale' => 1]);
+        $this->esercizio2026();
+        $this->approva();
+        $this->travelTo('2027-04-20 15:00');
+        TesoriereInCarica::create(['user_id' => $nora->id, 'dal' => now()]);
+    }
+
+    public function test_il_pdf_di_un_prospetto_dice_chi_l_ha_predisposto_il_giorno_dell_approvazione_e_non_chi_e_in_carica_dopo(): void
+    {
+        $this->marioPoiNora();
+
+        $testo = TestoDelPdf::estrai($this->come($this->tesoriere)->get('/esercizi/2026/modello-d/pdf')->assertOk()->getContent());
+
+        $this->assertStringContainsString('versione 1 · predisposto da Mario Blu', $testo); // prima la prova che il testo si legge
+        $this->assertStringNotContainsString('Nora Rossi', $testo);
+        // Il rendiconto per l'assemblea dice lo stesso.
+        $this->assertStringContainsString('predisposto da Mario Blu', TestoDelPdf::estrai($this->come($this->tesoriere)->get('/esercizi/2026/rendiconto/pdf')->assertOk()->getContent()));
+    }
+
+    /** Il PDF/A del deposito porta lo stesso nome, salvato nell'istantanea: dopo il deposito il file è identico e l'impronta non cambia. */
+    public function test_il_pdf_di_deposito_porta_predisposto_da_e_resta_lo_stesso_dopo_il_deposito(): void
+    {
+        $this->marioPoiNora();
+        $istantanea = Deposito::istantanea(2026);
+        $impronta = Deposito::impronta(2026);
+
+        $prima = TestoDelPdf::estrai($this->come($this->tesoriere)->get('/esercizi/2026/deposito.pdf')->assertOk()->getContent());
+        $this->assertSame('Mario Blu', $istantanea['predisposto_da']);
+        $this->assertMatchesRegularExpression('/approvato il 20\/04\/2027 · versione 1 · predisposto da Mario Blu · impronta '.$impronta.'/', $prima);
+
+        $this->deposita('2027-04-20')->assertSessionHasNoErrors();
+        User::where('name', 'Mario Blu')->update(['name' => 'Mario Cambiato']); // il nome salvato non segue chi cambia nome
+
+        $this->assertSame('Mario Blu', VersioneEsercizio::vigente(2026)->istantanea_deposito['predisposto_da']);
+        $this->assertSame($impronta, Deposito::impronta(2026));
+        $dopo = TestoDelPdf::estrai($this->come($this->tesoriere)->get('/esercizi/2026/deposito.pdf')->assertOk()->getContent());
+        $this->assertStringContainsString('predisposto da Mario Blu · impronta '.$impronta, $dopo);
+        $this->assertStringContainsString('predisposto da Mario Blu', TestoDelPdf::estrai($this->come($this->tesoriere)->get('/esercizi/2026/modello-d/pdf')->assertOk()->getContent()));
+    }
+
+    public function test_senza_tesoriere_in_carica_all_approvazione_il_deposito_non_scrive_nessun_nome(): void
+    {
+        $this->esercizio2026();
+        $this->approva();
+
+        $this->assertNull(Deposito::istantanea(2026)['predisposto_da']);
+        $this->assertStringNotContainsString('predisposto da', Deposito::piede(Deposito::istantanea(2026)));
+    }
+
+    public function test_se_la_presa_in_carico_viene_prima_dell_approvazione_lo_stesso_giorno_il_nome_e_quello_del_nuovo(): void
+    {
+        $mario = $this->utenteCon('Tesoriere', utente: ['name' => 'Mario Blu']);
+        $nora = $this->utenteCon('Tesoriere', utente: ['name' => 'Nora Rossi']);
+        TesoriereInCarica::create(['user_id' => $mario->id, 'dal' => '2027-01-01 00:00:00', 'iniziale' => 1]);
+        TesoriereInCarica::create(['user_id' => $nora->id, 'dal' => '2027-04-20 08:00:00']); // l'approvazione è alle 10
+        $this->esercizio2026();
+        $this->approva();
+
+        $this->assertSame('Nora Rossi', Deposito::istantanea(2026)['predisposto_da']);
     }
 
     public function test_senza_codice_fiscale_o_numero_runts_non_si_deposita(): void

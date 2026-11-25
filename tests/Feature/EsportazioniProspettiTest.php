@@ -16,11 +16,13 @@ use App\Models\Iniziativa;
 use App\Models\Movimento;
 use App\Models\RegistroAccesso;
 use App\Models\Ruolo;
+use App\Models\TesoriereInCarica;
 use App\Models\Tipologia;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
+use Tests\TestoDelPdf;
 
 /** Le esportazioni dei prospetti (#58): file scaricati, nomi, permessi delle pagine e note. Dati inventati. */
 class EsportazioniProspettiTest extends TestCase
@@ -260,6 +262,20 @@ class EsportazioniProspettiTest extends TestCase
         $this->assertCount(1, $fogli['Dettaglio']); // solo le colonne: lo storico non ha imputazioni
         $this->scarica('/esercizi/2025/modello-d/pdf')->assertDownload('ModelloD_2025_ContradaLaTorre.pdf');
         $this->actingAs($this->tesoriere)->get('/esercizi/2025/rendiconto/pdf')->assertNotFound();
+    }
+
+    /** «Predisposto da» è della tesoreria di adesso: su un esercizio storico (caricato dal foglio) non c'entra, e non si scrive. */
+    public function test_un_esercizio_storico_non_porta_predisposto_da_e_uno_provvisorio_si(): void
+    {
+        $maria = $this->utenteCon('Tesoriere', utente: ['name' => 'Maria Verdi']);
+        TesoriereInCarica::create(['user_id' => $maria->id, 'dal' => '2026-01-01 00:00:00', 'iniziale' => 1]);
+        EsercizioStorico::create(['esercizio' => 2025, 'importi' => ['entrate:A1' => 50000], 'saldo_cassa' => 0, 'saldo_depositi' => 0, 'figurativi' => ['costi' => [], 'proventi' => []], 'differenze' => []]);
+        $this->esercizio();
+
+        $this->assertStringContainsString('(provvisoria) · predisposto da Maria Verdi', TestoDelPdf::estrai($this->scarica('/esercizi/2026/modello-d/pdf')->getContent())); // la prova che il testo si legge
+        $storico = TestoDelPdf::estrai($this->scarica('/esercizi/2025/modello-d/pdf')->getContent());
+        $this->assertStringContainsString('Esercizio 2025 · versione', $storico);
+        $this->assertStringNotContainsString('predisposto da', $storico);
     }
 
     public function test_il_modello_d_2026_porta_la_colonna_2025_nel_foglio(): void

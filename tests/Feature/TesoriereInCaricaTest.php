@@ -82,6 +82,18 @@ class TesoriereInCaricaTest extends TestCase
         $this->assertSame('Nora Rossi', TesoriereInCarica::il(now()->setDate(2027, 6, 1))->utente->name);
     }
 
+    /** Una presa in carico nello stesso giorno ma dopo non cambia il nome di chi era in carica prima. */
+    public function test_nello_stesso_giorno_conta_anche_l_ora(): void
+    {
+        $mario = $this->utenteCon('Tesoriere', utente: ['name' => 'Mario Blu']);
+        $nora = $this->utenteCon('Tesoriere', utente: ['name' => 'Nora Rossi']);
+        TesoriereInCarica::create(['user_id' => $mario->id, 'dal' => '2027-01-10 08:00:00', 'iniziale' => 1]);
+        TesoriereInCarica::create(['user_id' => $nora->id, 'dal' => '2027-06-01 15:00:00']);
+
+        $this->assertSame('Mario Blu', TesoriereInCarica::il(now()->setDateTime(2027, 6, 1, 10, 0))->utente->name);
+        $this->assertSame('Nora Rossi', TesoriereInCarica::il(now()->setDateTime(2027, 6, 1, 15, 0))->utente->name);
+    }
+
     public function test_il_pdf_scaricato_si_produce_anche_con_il_tesoriere_in_carica(): void
     {
         $admin = $this->utenteCon('Amministratore');
