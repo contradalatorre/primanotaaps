@@ -106,7 +106,7 @@ class MascheratoreTest extends TestCase
     }
 
     /** Gli esempi già caricati si mascherano con la migrazione: il confronto dello storico (#43) non deve peggiorare. */
-    #[DataProvider('descrizioniReali')]
+    #[DataProvider('descrizioniChePassanoIntatte')]
     public function test_il_mascheramento_non_toglie_allo_storico_il_confronto(string $descrizione): void
     {
         $mascherata = (new Mascheratore(self::NOMI))->maschera($descrizione);
@@ -116,7 +116,7 @@ class MascheratoreTest extends TestCase
     }
 
     /** @return iterable<string, array{string}> */
-    public static function descrizioniReali(): iterable
+    public static function descrizioniChePassanoIntatte(): iterable
     {
         yield 'POS' => ['PAGAMENTO POS DA AMAZON EU'];
         yield 'prelievo' => ['PRELIEVO DA ATM'];

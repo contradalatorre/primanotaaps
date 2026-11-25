@@ -301,6 +301,19 @@ class EsercizioStoricoTest extends TestCase
         $this->assertSame(Tipologia::where('nome', 'Assicurazioni')->value('id'), $precedente->riga['tipologia_id']);
     }
 
+    public function test_un_esempio_mascherato_resta_simile_allo_stesso_testo_nuovo_con_il_nome(): void
+    {
+        $tipologia = Tipologia::where('nome', 'Assicurazioni')->value('id');
+        $esempio = EsempioClassificazione::create([
+            'verso' => 'uscita', 'causale' => 'BONIFICO DA [nome]', 'descrizione' => 'BONIFICO DA [nome] PER QUOTA', 'data' => '2025-03-01', 'tipologia_id' => $tipologia, 'area' => 'E',
+        ]);
+        $cassa = Conto::factory()->create(['aperto_il' => '2026-01-01', 'saldo_iniziale' => 0]);
+        $movimento = Movimento::factory()->create(['conto_id' => $cassa->id, 'verso' => 'uscita', 'importo' => 3000, 'data' => '2026-03-02',
+            'descrizione' => 'BONIFICO DA NERI LUCA PER QUOTA', 'causale' => 'BONIFICO DA NERI LUCA', 'stato' => 'da_classificare']);
+
+        $this->assertTrue(Storico::migliore(Storico::archivio(), $movimento)?->esempio?->is($esempio) ?? false);
+    }
+
     public function test_la_tabella_di_conversione_e_quella_del_repo(): void
     {
         $file = fopen(base_path('docs/import-foglio/conversione-causali.csv'), 'r');

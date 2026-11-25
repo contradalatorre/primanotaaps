@@ -58,14 +58,24 @@ final class Storico
     {
         $parole = self::parole($movimento->descrizione);
         $causale = self::causale($movimento->causale);
+        // Gli esempi sono mascherati (#65): contro di loro il movimento si confronta mascherato allo stesso modo, altrimenti il nome gli toglie la somiglianza.
+        $mascherati = null;
         $migliore = null;
         $punteggio = 0.0;
         foreach ($archivio as $p) {
             if ($p->verso !== $movimento->verso || $p->movimento?->is($movimento) || $parole === []) {
                 continue;
             }
-            $s = self::somiglianza($parole, $p->parole);
-            if ($s < self::SOGLIA_MOLTO_SIMILE && ! ($causale !== null && $causale === $p->causale && $s >= self::SOGLIA_STESSA_CAUSALE)) {
+            if ($p->esempio) {
+                $mascherati ??= (function () use ($movimento) {
+                    $mascheratore = Mascheratore::degliUtenti();
+
+                    return [self::parole($mascheratore->maschera($movimento->descrizione)), self::causale($mascheratore->maschera((string) $movimento->causale))];
+                })();
+            }
+            [$confrontate, $causaleConfrontata] = $p->esempio ? $mascherati : [$parole, $causale];
+            $s = self::somiglianza($confrontate, $p->parole);
+            if ($s < self::SOGLIA_MOLTO_SIMILE && ! ($causaleConfrontata !== null && $causaleConfrontata === $p->causale && $s >= self::SOGLIA_STESSA_CAUSALE)) {
                 continue;
             }
             if ($migliore === null || $s > $punteggio || ($s === $punteggio && $p->data->greaterThan($migliore->data))) {
