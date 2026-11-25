@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Mail\AvvisoAmministratori;
 use App\Models\Assegnazione;
 use App\Models\RegistroAccesso;
 use App\Models\Ruolo;
@@ -103,6 +104,8 @@ class AccessoController extends Controller
                 return $this->rifiuta('Questo account non fa parte del Workspace dell’associazione. Entra con il tuo account @'.$this->dominio().', oppure chiedi a un Amministratore di aggiungerti come esterno.');
             }
             if (! $utente->assegnazioniAttive()->exists()) {
+                $this->segnalaAssegnazioneScaduta($utente, $request);
+
                 return $this->rifiuta('La tua nomina come esterno è scaduta: rivolgiti a un Amministratore.');
             }
         }
@@ -125,6 +128,12 @@ class AccessoController extends Controller
 
         $this->assegnaAmministratoreIniziale($utente, $request);
 
+        // Un interno con le assegnazioni tutte scadute entra (senza permessi), ma lo si sa; un esterno è già stato respinto sopra.
+        if (! $utente->esterno) {
+            $this->segnalaAssegnazioneScaduta($utente, $request);
+        }
+        RegistroAccesso::registra('accesso', $request, $utente);
+
         Auth::login($utente);
         $request->session()->regenerate();
         $request->session()->passwordConfirmed(); // l'accesso è l'ultima autenticazione per le azioni delicate
@@ -139,6 +148,19 @@ class AccessoController extends Controller
         $request->session()->regenerateToken();
 
         return redirect()->route('accesso');
+    }
+
+    /**
+     * Chi ha avuto assegnazioni, e ora nessuna in corso, prova a entrare (#65): registro degli accessi ed email agli Amministratori. Chi non ne ha mai avute
+     * (un account nuovo) non è un accesso con l'assegnazione scaduta.
+     */
+    private function segnalaAssegnazioneScaduta(User $utente, Request $request): void
+    {
+        if (! $utente->exists || $utente->assegnazioniAttive()->exists() || ! $utente->assegnazioni()->exists()) {
+            return;
+        }
+        RegistroAccesso::registra('accesso.assegnazione_scaduta', $request, $utente);
+        AvvisoAmministratori::invia('accesso con assegnazione scaduta', $request, $utente);
     }
 
     /** L'esterno già riconosciuto dal google_id, oppure quello appena aggiunto (senza google_id) con questo indirizzo verificato. */

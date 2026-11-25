@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Assegnazione;
 use App\Models\Conto;
+use App\Models\RegistroAccesso;
 use App\Models\Ruolo;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
@@ -84,9 +85,10 @@ class UtentiController extends Controller
     }
 
     /** L'elenco degli autorizzati al trattamento (#27): le assegnazioni in corso, datate. */
-    public function elencoPdf(): Response
+    public function elencoPdf(Request $request): Response
     {
         $data = now();
+        RegistroAccesso::registra('esportazione_autorizzati_pdf_'.$data->year, $request, $request->user()); // ogni esportazione va nel registro degli accessi
         $html = view('autorizzati', [
             'assegnazioni' => Assegnazione::attive()->with('user', 'ruolo', 'conti')->get()->sortBy(fn ($a) => mb_strtolower($a->user->name)),
             'data' => $data,

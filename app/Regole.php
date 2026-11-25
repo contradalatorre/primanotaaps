@@ -235,7 +235,7 @@ final class Regole
                 $presi->push(['movimento' => $movimento, 'da' => $era?->nome]);
             } elseif ($eraSuo && $sara !== $bozza) {
                 // Senza regola tocca allo storico, se ha qualcosa da proporre.
-                $storico = $sara === null && ($p = Storico::migliore($archivio ??= Storico::archivio(), $movimento)) && Classificazione::imputazioniDelloStorico($movimento, $p) !== null;
+                $storico = $sara === null && ($p = Storico::migliore($archivio ??= Storico::archivio(), $movimento, $mascheratore ??= Mascheratore::degliUtenti())) && Classificazione::imputazioniDelloStorico($movimento, $p) !== null;
                 $lasciati->push(['movimento' => $movimento, 'a' => $sara?->nome, 'storico' => $storico]);
             }
         }
@@ -322,7 +322,7 @@ final class Regole
             $precedente = null;
             if ($imputazioni === null) { // nessuna regola, o la sua proposta non si può fare: vale come nessuna regola, e tocca allo storico
                 $regola = null;
-                $precedente = Storico::migliore($archivio ??= Storico::archivio(), $movimento);
+                $precedente = Storico::migliore($archivio ??= Storico::archivio(), $movimento, $mascheratore ??= Mascheratore::degliUtenti());
                 $imputazioni = $precedente ? Classificazione::imputazioniDelloStorico($movimento, $precedente) : null;
                 if ($imputazioni === null) {
                     $precedente = null;

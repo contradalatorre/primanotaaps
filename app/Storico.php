@@ -39,7 +39,9 @@ final class Storico
      * Le parole che negli estratti Crédit Agricole non dicono chi è la controparte: senza, due negozi con la stessa
      * carta sembrerebbero simili. shortcut: l'elenco è quello dei formati visti finora, da allungare con i nuovi (PayPal, Satispay).
      */
-    private const GENERICHE = ['carta', 'debit', 'visa', 'ord', 'descr', 'operazione', 'sct', 'sdd', 'bonifico', 'giroconto', 'del', 'dei', 'per', 'srl', 'spa', 'snc'];
+    private const GENERICHE = ['carta', 'debit', 'visa', 'ord', 'descr', 'operazione', 'sct', 'sdd', 'bonifico', 'giroconto', 'del', 'dei', 'per', 'srl', 'spa', 'snc',
+        // le formule bancarie che il mascheratore (#65) lascia attorno a «[nome]»: da sole farebbero somigliare ogni bonifico a una persona
+        'favore', 'ordinante', 'mittente', 'mitt', 'beneficiario', 'benef', 'fav'];
 
     /**
      * I casi da cui imparare: i movimenti confermati con una sola imputazione e gli esempi senza movimento.
@@ -53,19 +55,33 @@ final class Storico
             ->concat(EsempioClassificazione::all()->map(fn (EsempioClassificazione $e) => Precedente::daEsempio($e)))->values();
     }
 
-    /** Il precedente più simile (a parità il più recente) tra quelli abbastanza simili, o null. */
-    public static function migliore(Collection $archivio, Movimento $movimento): ?Precedente
+    /**
+     * Il precedente più simile (a parità il più recente) tra quelli abbastanza simili, o null.
+     *
+     * @param  ?Mascheratore  $mascheratore  chi chiama per molti movimenti lo costruisce una volta (`Mascheratore::degliUtenti()`); se manca lo si fa qui, alla prima necessità
+     */
+    public static function migliore(Collection $archivio, Movimento $movimento, ?Mascheratore $mascheratore = null): ?Precedente
     {
         $parole = self::parole($movimento->descrizione);
         $causale = self::causale($movimento->causale);
+        // Gli esempi sono mascherati (#65): contro di loro il movimento si confronta mascherato allo stesso modo, altrimenti il nome gli toglie la somiglianza.
+        $mascherati = null;
         $migliore = null;
         $punteggio = 0.0;
         foreach ($archivio as $p) {
             if ($p->verso !== $movimento->verso || $p->movimento?->is($movimento) || $parole === []) {
                 continue;
             }
-            $s = self::somiglianza($parole, $p->parole);
-            if ($s < self::SOGLIA_MOLTO_SIMILE && ! ($causale !== null && $causale === $p->causale && $s >= self::SOGLIA_STESSA_CAUSALE)) {
+            if ($p->esempio) {
+                $mascherati ??= (function () use ($movimento, &$mascheratore) {
+                    $mascheratore ??= Mascheratore::degliUtenti();
+
+                    return [self::parole($mascheratore->maschera($movimento->descrizione)), self::causale($mascheratore->maschera((string) $movimento->causale))];
+                })();
+            }
+            [$confrontate, $causaleConfrontata] = $p->esempio ? $mascherati : [$parole, $causale];
+            $s = self::somiglianza($confrontate, $p->parole);
+            if ($s < self::SOGLIA_MOLTO_SIMILE && ! ($causaleConfrontata !== null && $causaleConfrontata === $p->causale && $s >= self::SOGLIA_STESSA_CAUSALE)) {
                 continue;
             }
             if ($migliore === null || $s > $punteggio || ($s === $punteggio && $p->data->greaterThan($migliore->data))) {
@@ -139,7 +155,8 @@ final class Storico
     public static function parole(string $descrizione): array
     {
         $parole = [];
-        foreach (preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($descrizione), -1, PREG_SPLIT_NO_EMPTY) as $parola) {
+        // I segnaposto del mascheratore («[nome]», «[IBAN]») non sono parole: due esempi mascherati non somigliano per «nome».
+        foreach (preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower(preg_replace('/\[[^\]]*\]/u', ' ', $descrizione)), -1, PREG_SPLIT_NO_EMPTY) as $parola) {
             if (mb_strlen($parola) >= 3 && preg_match('/^\p{L}+$/u', $parola) && ! in_array($parola, self::GENERICHE, true)) {
                 $parole[$parola] = true;
             }
@@ -156,7 +173,7 @@ final class Storico
     }
 
     /** Parole in comune su parole totali (0-1). */
-    private static function somiglianza(array $a, array $b): float
+    public static function somiglianza(array $a, array $b): float
     {
         $comuni = count(array_intersect_key($a, $b));
 

@@ -179,15 +179,15 @@ class EsportazioniProspettiTest extends TestCase
 
         $r->assertDownload('Imputazioni_2026_ContradaLaTorre.csv');
         $righe = $this->csv($r);
-        $this->assertSame(['Data', 'Conto', 'Entrata/uscita', 'Importo (€)', 'Area', 'Attività', 'Iniziativa', 'Tipologia', 'Voce Modello D', 'Stato', 'Descrizione', 'Giustificativi', 'Id movimento', 'Note', 'Numero note', 'Dubbio aperto'], $righe[0]);
+        $this->assertSame(['Data', 'Conto', 'Entrata/uscita', 'Importo (€)', 'Area', 'Attività', 'Iniziativa', 'Tipologia', 'Voce Modello D', 'Stato', 'Descrizione', 'Giustificativi', 'Id movimento', 'Socio o terzo', 'Note', 'Numero note', 'Dubbio aperto'], $righe[0]);
         $this->assertCount(3, $righe);
         // Entrata: una sola nota visibile; nessun dubbio.
         $this->assertSame(['01/06/2026', 'Cassa contanti', 'Entrata', '800,00', 'A', 'Lettera i (art. 5 CTS)', 'Festa della Torre', 'Somministrazione'], array_slice($righe[1], 0, 8));
-        $this->assertSame(['Quadra con la cassa', '1', 'no'], array_slice($righe[1], 13));
+        $this->assertSame(['Quadra con la cassa', '1', 'no'], array_slice($righe[1], 14));
         // Uscita: col meno; il dubbio oscurato non si legge ma tiene il dubbio aperto; il dubbio chiuso resta una nota da leggere ma non tiene aperto il dubbio.
         $this->assertSame('-350,00', $righe[2][3]);
         $this->assertSame("'=SOMMA(A1) fornitore", $righe[2][10]); // una descrizione che sembra una formula non si esegue in Excel
-        $this->assertSame(['Fattura mancante | Dubbio chiuso', '2', 'sì'], array_slice($righe[2], 13));
+        $this->assertSame(['Fattura mancante | Dubbio chiuso', '2', 'sì'], array_slice($righe[2], 14));
         $this->assertStringNotContainsString('oscurato', $r->getContent());
         $this->assertStringNotContainsString('eliminato', $r->getContent());
     }

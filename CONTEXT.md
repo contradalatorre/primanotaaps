@@ -293,7 +293,7 @@ L'elenco in sola aggiunta di chi ha cambiato cosa e quando, con il valore prima 
 _Avoid_: log, cronologia, audit
 
 **Registro degli accessi**:
-L'elenco di chi è entrato nell'app, quando e da dove, e di ogni esportazione fatta; serve a ricostruire un incidente e si conserva dodici mesi. Non va confuso con il registro delle modifiche.
+L'elenco di chi è entrato nell'app, quando e da dove, e di ogni esportazione fatta; serve a ricostruire un incidente e si conserva dodici mesi, poi un compito periodico lo cancella. L'unica eccezione è la riga `amministratore_iniziale`, che resta (con IP e user agent della persona): ricorda che il ruolo da `AMMINISTRATORI_INIZIALI` è già stato concesso, e senza di lei dopo un anno la concessione ripartirebbe. Un'esportazione completa e un accesso con l'assegnazione scaduta avvisano gli Amministratori per email. Non va confuso con il registro delle modifiche.
 _Avoid_: log, registro attività
 
 **Backup**:
@@ -309,5 +309,5 @@ Il riquadro dell'Amministratore con la salute dell'app: ultimo backup, ultimo im
 _Avoid_: cruscotto, monitoraggio
 
 **Versione senza nomi**:
-Un'esportazione dei movimenti in cui le controparti persone fisiche sono sostituite dal loro tipo e mancano note e descrizione.
+Un'esportazione dei movimenti in cui le controparti persone fisiche sono sostituite dal loro tipo e mancano note e descrizione; dei giustificativi resta solo il numero. È l'unica per chi non scrive (il Lettore esterno, un account esterno qualunque ruolo abbia); chi scrive riceve di serie quella con i nomi, e quella con i nomi è un'esportazione completa.
 _Avoid_: versione anonima, export anonimizzato

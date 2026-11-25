@@ -55,7 +55,7 @@ class CompitiPeriodiciTest extends TestCase
         $this->travelTo('2026-06-01 08:17');
         $this->get(self::URL)->assertOk()->assertJsonPath('avviati', []);
         $this->travelTo('2026-06-02 08:03'); // a mezzanotte è scaduto anche il compito giornaliero
-        $this->get(self::URL)->assertOk()->assertJsonPath('avviati', ['prova:cancella', 'menzioni:riepilogo', 'giroconti:orfane']);
+        $this->get(self::URL)->assertOk()->assertJsonPath('avviati', ['prova:cancella', 'accessi:pota', 'menzioni:riepilogo', 'giroconti:orfane']);
         Mail::assertSentCount(2);
     }
 
@@ -65,7 +65,7 @@ class CompitiPeriodiciTest extends TestCase
         $this->get(self::URL);
         $this->travelTo('2026-06-04 09:30'); // tre 8 mancati
 
-        $this->get(self::URL)->assertJsonPath('avviati', ['prova:cancella', 'menzioni:riepilogo', 'giroconti:orfane']);
+        $this->get(self::URL)->assertJsonPath('avviati', ['prova:cancella', 'accessi:pota', 'menzioni:riepilogo', 'giroconti:orfane']);
         Mail::assertSentCount(1);
     }
 
@@ -75,7 +75,7 @@ class CompitiPeriodiciTest extends TestCase
         $this->get(self::URL);
         $this->travelTo('2026-06-02 00:07');
 
-        $this->get(self::URL)->assertJsonPath('avviati', ['prova:cancella']);
+        $this->get(self::URL)->assertJsonPath('avviati', ['prova:cancella', 'accessi:pota']);
     }
 
     public function test_la_chiamata_riuscita_registra_l_avvio_e_non_crea_sessioni(): void

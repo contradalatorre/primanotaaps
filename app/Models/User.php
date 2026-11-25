@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -44,6 +45,20 @@ class User extends Authenticatable
             ->conConti()
             ->when($senzaScadenza, fn (Builder $a) => $a->whereNull('scade_il'))
             ->whereHas('ruolo', fn (Builder $r) => $r->whereJsonContains('permessi', Permesso::GestireUtenti->value)));
+    }
+
+    /**
+     * A chi vanno gli avvisi sugli accessi: gli Amministratori attivi; se non ce n'è nessuno (è il caso del recupero) chi lo era e ha la scadenza passata.
+     *
+     * @return Collection<int, string> gli indirizzi email
+     */
+    public static function destinatariDegliAvvisi(): Collection
+    {
+        $attivi = static::amministratoriAttivi()->pluck('email');
+
+        return $attivi->isNotEmpty() ? $attivi : static::where('esterno', false)
+            ->whereHas('assegnazioni.ruolo', fn ($r) => $r->whereJsonContains('permessi', Permesso::GestireUtenti->value))
+            ->pluck('email');
     }
 
     /**
@@ -87,6 +102,21 @@ class User extends Authenticatable
     public function assegnazioniAttive(): HasMany
     {
         return $this->assegnazioni()->attive();
+    }
+
+    /**
+     * Chi scrive ha almeno un permesso oltre a quelli di lettura (`Permesso::valePerEsterni`): vedere, note e storia non contano, per questo il Lettore
+     * esterno, che scrive note, non scrive. Per chi non scrive la versione senza nomi delle esportazioni è l'unica (#27, #65).
+     */
+    public function scrive(): bool
+    {
+        foreach (Permesso::cases() as $permesso) {
+            if (! $permesso->valePerEsterni() && $this->puo($permesso)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

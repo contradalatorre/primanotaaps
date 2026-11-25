@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Backup\Esecuzione;
 use App\Backup\Esportazione;
+use App\Mail\AvvisoAmministratori;
 use App\Mail\ErroreGrave;
 use App\Models\Backup;
 use App\Models\Conto;
@@ -94,12 +95,20 @@ class BackupTest extends TestCase
         $this->assertSame($this->amministratore->id, $riga->user_id);
     }
 
+    public function test_il_backup_su_richiesta_e_un_esportazione_completa_e_avvisa_gli_amministratori(): void
+    {
+        $this->eseguiSuRichiesta();
+
+        Mail::assertSent(AvvisoAmministratori::class, fn ($m) => $m->hasTo($this->amministratore->email) && $m->oggetto === 'esportazione completa');
+    }
+
     public function test_un_backup_non_riuscito_non_e_un_esportazione_nel_registro_degli_accessi(): void
     {
         config(['services.drive.credenziali' => null]);
 
         $this->eseguiSuRichiesta();
 
+        Mail::assertNotSent(AvvisoAmministratori::class);
         $this->assertSame(0, RegistroAccesso::where('evento', 'esportazione_backup')->count());
     }
 

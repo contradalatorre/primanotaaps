@@ -4,6 +4,7 @@ namespace App\Esercizio;
 
 use App\Import\EsempiDalFoglio;
 use App\Import\FoglioNonValido;
+use App\Mascheratore;
 use App\Models\ConversioneCausale;
 use App\Models\DatiEsercizio;
 use App\Models\EsempioClassificazione;
@@ -170,6 +171,9 @@ final class ImportStorico
                 'esercizio' => $anno, 'importi' => $importi, 'saldo_cassa' => $cassa, 'saldo_depositi' => $depositi,
                 'figurativi' => $figurativi, 'differenze' => $differenze, 'caricato_da' => $utente->id,
             ]);
+            // I nomi di persona nella descrizione e nella causale li toglie il mascheratore (#27, #65) prima di scrivere: nel database non entrano.
+            $mascheratore = Mascheratore::degliUtenti();
+            $esempi = array_map(fn (array $e) => ['descrizione' => $mascheratore->maschera($e['descrizione']), 'causale' => $e['causale'] === null ? null : $mascheratore->maschera($e['causale'])] + $e, $esempi);
             foreach (array_chunk($esempi, 200) as $blocco) {
                 EsempioClassificazione::insert(array_map(fn (array $e) => $e + ['created_at' => now(), 'updated_at' => now()], $blocco));
             }
