@@ -2,7 +2,6 @@
 <html lang="it">
 <head>
     <meta charset="utf-8">
-    <title>{{ $titolo }}</title>
     <style>
         body { font-family: dejavusans, sans-serif; font-size: 8pt; color: #111; }
         h1 { font-size: 14pt; margin: 0 0 3mm; }
@@ -22,13 +21,13 @@
     @endif
     @foreach ($documenti ?? [['titolo' => $titolo, 'sezioni' => $sezioni]] as $documento)
         {{-- Doppio escape: mPDF decodifica `content` e lo riscrive come HTML nell'indice, quindi un `<a>` o un `<img>` nel nome di un'iniziativa lì diventerebbe vivo (#90). --}}
-        @if ($indicizzato)<tocentry content="{{ e($documento['titolo']) }}" />@endif
-        <h1>{{ $documento['titolo'] }}</h1>
+        @if ($indicizzato)<tocentry content="{{ e(\App\Esercizio\Pdf::testo($documento['titolo'])) }}" />@endif
+        <h1>{{ \App\Esercizio\Pdf::testo($documento['titolo']) }}</h1>
         @foreach ($documento['sezioni'] as $sezione)
-            <h2>{{ $sezione['titolo'] }}</h2>
+            <h2>{{ \App\Esercizio\Pdf::testo($sezione['titolo']) }}</h2>
             <table>
                 @if ($sezione['colonne'] !== [])
-                    <thead><tr>@foreach ($sezione['colonne'] as $i => $colonna)<th @if ($i > 0) class="importo" @endif>{{ $colonna }}</th>@endforeach</tr></thead>
+                    <thead><tr>@foreach ($sezione['colonne'] as $i => $colonna)<th @if ($i > 0) class="importo" @endif>{{ \App\Esercizio\Pdf::testo($colonna) }}</th>@endforeach</tr></thead>
                 @endif
                 <tbody>
                     @foreach ($sezione['righe'] as $riga)
@@ -37,7 +36,7 @@
                                 @if ($cella instanceof \App\Esercizio\Importo)
                                     <td class="importo">{{ \App\Euro::formatta($cella->centesimi) }}</td>
                                 @else
-                                    <td @if (count($riga['celle']) === 1 && count($sezione['colonne']) > 1) colspan="{{ count($sezione['colonne']) }}" @endif>{{ $cella }}</td>
+                                    <td @if (count($riga['celle']) === 1 && count($sezione['colonne']) > 1) colspan="{{ count($sezione['colonne']) }}" @endif>{{ \App\Esercizio\Pdf::testo((string) $cella) }}</td>
                                 @endif
                             @endforeach
                         </tr>

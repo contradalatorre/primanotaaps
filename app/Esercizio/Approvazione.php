@@ -51,6 +51,11 @@ final class Approvazione
             if ($istantanea['raccolte']['bloccanti'] !== []) {
                 self::rifiuta('raccolte', 'Le raccolte fondi occasionali non sono pronte per il deposito: '.implode(' ', $istantanea['raccolte']['bloccanti']));
             }
+            // Un Modello D con imputazioni fuori dal prospetto non si può depositare (sono incongruenze dei dati, e il PDF non stampa avvisi interni): si corregge prima, non riaprendo (#91).
+            // La quadratura che non torna no: un giroconto a cavallo d'anno non si corregge, e l'elenco di controllo lo dice (`Prospetto::avvisoQuadratura`).
+            if (($anomalie = $istantanea['modello_d']['anomalie']) !== []) {
+                self::rifiuta('modello_d', 'Il Modello D non è pronto per il deposito: '.implode(' ', $anomalie).' Si approva quando torna: guarda l’elenco di controllo.');
+            }
             $s = $istantanea['secondarieta'];
             $criterio = $s['confermato'] ?? $s['proposto']; // il confermato, altrimenti quello che l'app propone: da qui è fissato
             $prima = $dati->istantanea();

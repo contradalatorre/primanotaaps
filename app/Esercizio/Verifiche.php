@@ -137,9 +137,11 @@ final class Verifiche
         if ($gestione['entrate']['importo'] === 0 && $gestione['uscite']['importo'] === 0) {
             return null;
         }
-        $dati = DatiEsercizio::per($anno);
+        // Un esercizio approvato vale per com'era il giorno dell'approvazione (#59): attivo e dipendenti medi si possono ancora correggere dopo, e non cambiano le soglie dell'anno dopo (#91).
+        // Le versioni approvate prima di #91 non li hanno salvati: per quelle valgono i dati di oggi.
+        $dati = VersioneEsercizio::vigente($anno)?->istantanea['dati'] ?? DatiEsercizio::per($anno)->only(['attivo', 'dipendenti_medi']);
 
-        return ['entrate' => $gestione['entrate']['importo'], 'attivo' => $dati->attivo, 'dipendenti' => $dati->dipendenti_medi];
+        return ['entrate' => $gestione['entrate']['importo'], 'attivo' => $dati['attivo'], 'dipendenti' => $dati['dipendenti_medi']];
     }
 
     /**
@@ -207,9 +209,9 @@ final class Verifiche
     /**
      * Quel che si salva all'approvazione e quel con cui si confronta dopo: il Modello D, i test dell'area A, dell'ente e forfettario, la secondarietà
      * (senza i dati dell'esercizio, che non servono e non sono dati puri), il rendiconto per l'assemblea e le raccolte fondi occasionali (#61: rendiconti e relazioni, per il PDF di deposito).
-     * Solo le imputazioni confermate. Le versioni approvate prima delle raccolte non hanno la chiave `raccolte`.
+     * Solo le imputazioni confermate. Le versioni approvate prima delle raccolte non hanno la chiave `raccolte`; quelle di prima di #91 non hanno `dati` (attivo e dipendenti medi dell'approvazione, per le soglie dell'anno dopo: `misura`).
      *
-     * @return array{modello_d: array, catena: array, secondarieta: array, rendiconto: array, raccolte: array}
+     * @return array{modello_d: array, catena: array, secondarieta: array, rendiconto: array, raccolte: array, dati: array{attivo: ?int, dipendenti_medi: ?int}}
      */
     public static function istantanea(int $anno): array
     {
@@ -217,7 +219,8 @@ final class Verifiche
         $secondarieta = self::secondarietaDa($anno, $modelloD);
         unset($secondarieta['dati']);
 
-        return ['modello_d' => $modelloD, 'catena' => $catena, 'secondarieta' => $secondarieta, 'rendiconto' => Prospetto::rendiconto($anno), 'raccolte' => Raccolte::calcola($anno)];
+        return ['modello_d' => $modelloD, 'catena' => $catena, 'secondarieta' => $secondarieta, 'rendiconto' => Prospetto::rendiconto($anno), 'raccolte' => Raccolte::calcola($anno),
+            'dati' => DatiEsercizio::per($anno)->only(['attivo', 'dipendenti_medi'])];
     }
 
     /**

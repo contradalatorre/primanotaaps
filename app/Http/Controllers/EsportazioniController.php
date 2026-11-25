@@ -55,7 +55,9 @@ class EsportazioniController extends Controller
 
     /**
      * Il rendiconto e la relazione di una raccolta fondi occasionale da soli (#61), in PDF e XLSX: quelli che il PDF di deposito allega, scaricabili anche separatamente.
-     * Come la pagina: depositato dall'istantanea, altrimenti dal vivo. Il nome tiene `Raccolta_<anno>_` all'inizio (il registro degli accessi legge l'anno dal secondo pezzo).
+     * Come la sua pagina (`Raccolte::vista`): dall'approvazione in poi la versione approvata, poi l'istantanea del deposito, altrimenti dal vivo. Modello D e rendiconto invece, da approvati,
+     * restano dal vivo con la frase sulle differenze (storia 131, #59): il rendiconto e la relazione di una raccolta sono il documento che l'assemblea ha visto e non hanno quella frase (#91).
+     * Il nome tiene `Raccolta_<anno>_` all'inizio (il registro degli accessi legge l'anno dal secondo pezzo).
      */
     public function raccolta(Request $request, int $anno, int $iniziativa, string $formato): Response
     {

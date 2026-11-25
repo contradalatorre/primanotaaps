@@ -21,10 +21,11 @@ final class Tabelle
      * @param  array  $m  il Modello D di `Calcolo::modelloD`
      * @param  ?array  $prec  quello dell'esercizio precedente, per la sua colonna
      * @param  bool  $storico  un esercizio storico non ha i saldi iniziali: la quadratura non si dice
+     * @param  bool  $conAvvisi  il PDF di deposito va al RUNTS: nessun avviso interno, né le anomalie (che bloccano prima) né la quadratura
      * @param  list<string>  $impedimenti  cosa manca per chiudere l'esercizio (`Prospetto::impedimenti`): accanto al prospetto provvisorio, come nella pagina
      * @return list<Sezione>
      */
-    public static function modelloD(array $m, ?array $prec, int $anno, bool $storico = false, array $impedimenti = []): array
+    public static function modelloD(array $m, ?array $prec, int $anno, bool $storico = false, array $impedimenti = [], bool $conAvvisi = true): array
     {
         $colonne = fn (string $primo, string $importo = 'Importo (€)') => [$primo, $importo, ...($prec ? ['Esercizio '.($anno - 1).' (€)'] : [])];
         $riga = fn (string $etichetta, ?int $importo, ?int $precedente = null, bool $grassetto = false) => [
@@ -78,13 +79,25 @@ final class Tabelle
             $sezioni[] = ['titolo' => $titolo.' (non entrano in nessun totale né avanzo)', 'colonne' => $colonne('Riga', $anno.' (€)'), 'righe' => $righe];
         }
 
-        $avvisi = $m['anomalie'];
-        if (! $storico && ! $m['quadratura']['quadra']) {
-            $avvisi[] = 'Non quadra: la liquidità è passata da '.Euro::formatta($m['liquidita']['iniziale']).' € a '.Euro::formatta($m['liquidita']['totale']).' €, ma l’avanzo complessivo è '
-                .Euro::formatta($m['avanzoComplessivo']['importo']).' € (differenza di '.Euro::formatta($m['quadratura']['differenza']).' €).';
-        }
+        return [...$sezioni, ...($conAvvisi ? self::avvisi(self::avvisiModelloD($m, $storico)) : []), ...self::avvisi($impedimenti, 'Impedimenti')];
+    }
 
-        return [...$sezioni, ...self::avvisi($avvisi), ...self::avvisi($impedimenti, 'Impedimenti')];
+    /**
+     * Ciò che dice che il Modello D non è pronto: le imputazioni che non sanno dove stare nel prospetto (`anomalie`: l'approvazione e il deposito le rifiutano, #91) e,
+     * se non è storico, la quadratura che non torna (`avvisoQuadratura`: si dice e non blocca). Lo stampano il prospetto provvisorio e la pagina.
+     *
+     * @return list<string>
+     */
+    public static function avvisiModelloD(array $m, bool $storico = false): array
+    {
+        return [...$m['anomalie'], ...($storico ? [] : array_filter([self::avvisoQuadratura($m)]))];
+    }
+
+    /** Il Modello D che non quadra con la liquidità, o null. Non blocca l'approvazione: un giroconto a cavallo d'anno non si può correggere (#91). */
+    public static function avvisoQuadratura(array $m): ?string
+    {
+        return $m['quadratura']['quadra'] ? null : 'Non quadra: la liquidità è passata da '.Euro::formatta($m['liquidita']['iniziale']).' € a '.Euro::formatta($m['liquidita']['totale']).' €, ma l’avanzo complessivo è '
+            .Euro::formatta($m['avanzoComplessivo']['importo']).' € (differenza di '.Euro::formatta($m['quadratura']['differenza']).' €).';
     }
 
     /**

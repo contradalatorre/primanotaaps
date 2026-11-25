@@ -34,7 +34,8 @@
         <section data-merlo="rendiconto-prospetto">
             <h2>{{ $perVoce ? 'Per voce del Modello D' : 'Per area, attività, iniziativa e tipologia' }}</h2>
             @if ($r['aree'] === [])
-                <p class="vuoto">Nessuna imputazione nell’esercizio {{ $anno }}.</p>
+                {{-- Le imputazioni senza riga del Modello D non hanno un'area nel prospetto: ci sono, e gli avvisi qui sotto le contano (#91). --}}
+                <p class="vuoto">{{ $r['senzaRiga']['avvisi'] === [] ? 'Nessuna imputazione nell’esercizio '.$anno.'.' : 'Nessuna imputazione dell’esercizio '.$anno.' ha una riga del Modello D: sono tutte negli avvisi qui sotto.' }}</p>
             @else
                 <div class="tabella-scorrevole">
                     <table class="tabella">

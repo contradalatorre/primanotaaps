@@ -33,9 +33,9 @@ use Illuminate\Validation\ValidationException;
  * non cambiano.
  * shortcut: le proprietà cambiate si vedono dal vivo anche sui movimenti di un esercizio depositato (natura sulla pagina del movimento, forzature da rivedere), mentre i prospetti
  * restano quelli depositati; versionare le proprietà per esercizio se serve.
- * shortcut: il confronto di prima e dopo legge sotto l'istantanea di MySQL presa al controllo del permesso, prima dei blocchi: una scrittura confermata tra il controllo e i blocchi non
- * entra nell'anteprima (l'impronta la rende diversa da quella dell'applicazione, che si rifiuta; imputazioni e movimenti che si scrivono sono letti con blocco); bloccare conti e
- * movimenti prima del controllo del permesso se serve un confronto esatto. L'anteprima è una GET e non legge con `FOR UPDATE` (conti e movimenti non si bloccano); le righe che scrive per calcolare l'effetto restano però bloccate fino all'annullamento.
+ * shortcut: l'anteprima è una GET e non legge con `FOR UPDATE` (conti e movimenti non si bloccano): legge la fotografia di MySQL della sua transazione, e una scrittura confermata subito prima
+ * non entra nel confronto (l'impronta la rende diversa da quella dell'applicazione, che si rifiuta). L'applicazione blocca conti e movimenti prima della prima lettura semplice (`DatiEsercizio::sottoBlocchi`).
+ * Le righe che l'anteprima scrive per calcolare l'effetto restano bloccate fino all'annullamento, nello stesso ordine dell'applicazione (predefinito dell'iniziativa, poi imputazioni).
  */
 final class Riclassificazione
 {
@@ -72,14 +72,17 @@ final class Riclassificazione
     {
         $anni = self::anniDa($cambio);
         $blocca = $impronta !== null;
-        $corpo = function (array $dati) use ($utente, $cambio, $impronta, $anni, $blocca) {
+        // I conti e i movimenti si bloccano prima di ogni lettura semplice (`DatiEsercizio::sottoBlocchi`): la fotografia di MySQL si prende dopo i blocchi, non prima (#91).
+        $movimenti = [];
+        $bloccaELegge = function () use ($anni, $blocca, &$movimenti) {
             if ($blocca) {
                 Conto::orderBy('id')->lockForUpdate()->get(['id']);
             }
-            $movimenti = [];
             foreach ($anni as $anno) {
                 $movimenti[$anno] = Movimento::whereBetween('data', ["$anno-01-01", "$anno-12-31"])->orderBy('id')->when($blocca, fn ($q) => $q->lockForUpdate())->pluck('id');
             }
+        };
+        $corpo = function (array $dati) use ($utente, $cambio, $impronta, $anni, $blocca, &$movimenti) {
             // Le proprietà di una tipologia valgono per tutti gli esercizi: i depositati restano com'erano (istantanea) e non si confrontano; per gli altri cambi un depositato è un rifiuto.
             $depositati = array_values(array_filter($anni, fn (int $anno) => $dati[$anno]->stato === 'depositato'));
             if ($cambio['tipo'] !== 'tipologia') {
@@ -119,12 +122,16 @@ final class Riclassificazione
         };
 
         if ($blocca) {
-            return DatiEsercizio::sottoBlocchi($utente, $anni, $corpo, Permesso::RiclassificareInBlocco);
+            return DatiEsercizio::sottoBlocchi($utente, $anni, $corpo, Permesso::RiclassificareInBlocco, $bloccaELegge);
         }
         $utente->unsetRelation('assegnazioniAttive'); // quelle in cache sono del controllo della rotta, forse di prima di una revoca
         abort_unless($utente->puo(Permesso::RiclassificareInBlocco), 403);
 
-        return DB::transaction(fn () => $corpo(collect($anni)->mapWithKeys(fn (int $anno) => [$anno => DatiEsercizio::per($anno)])->all()));
+        return DB::transaction(function () use ($corpo, $bloccaELegge, $anni) {
+            $bloccaELegge();
+
+            return $corpo(collect($anni)->mapWithKeys(fn (int $anno) => [$anno => DatiEsercizio::per($anno)])->all());
+        });
     }
 
     /**
@@ -197,9 +204,11 @@ final class Riclassificazione
         $prima = $daCambiare->mapWithKeys(fn (Movimento $m) => [$m->id => $m->istantanea()]);
         $primaIniziativa = $iniziativa->istantanea();
         $areaPrima = $predefinito->area->value;
+        $attivitaPrima = $predefinito->attivita_id;
 
-        Imputazione::whereIn('id', $seguono->pluck('id'))->update(['area' => $area->value, 'attivita_id' => $attivitaId, 'updated_at' => now()]);
+        // Il predefinito prima delle imputazioni: l'applicazione li ha letti con blocco in quest'ordine, e l'anteprima (che non blocca in lettura) scrive nello stesso, senza incrociarsi (#91).
         $predefinito->forceFill(['area' => $area->value, 'attivita_id' => $attivitaId])->save();
+        Imputazione::whereIn('id', $seguono->pluck('id'))->update(['area' => $area->value, 'attivita_id' => $attivitaId, 'updated_at' => now()]);
 
         RegistroModifica::registra($utente, $iniziativa, 'riclassificata', $primaIniziativa, $iniziativa->istantanea());
         foreach ($daCambiare as $movimento) {
@@ -211,7 +220,7 @@ final class Riclassificazione
 
         return [
             'descrizione' => "«{$iniziativa->nome}» passa dall'area $areaPrima all'area {$area->value} nel $anno.",
-            'imputazioni' => $seguono->pluck('id')->all(), 'a_mano' => $aMano, 'da_rivedere' => $areaPrima === $area->value ? [] : self::daRivedere('iniziativa_id', $iniziativa->id, $areaPrima),
+            'imputazioni' => $seguono->pluck('id')->all(), 'a_mano' => $aMano, 'da_rivedere' => self::daRivedere('iniziativa_id', $iniziativa->id, $areaPrima, $areaPrima === $area->value, $attivitaPrima),
         ];
     }
 
@@ -288,13 +297,15 @@ final class Riclassificazione
     /**
      * Regole e righe della tabella di conversione che portano ancora l'area vecchia: continuerebbero a proporla. Non si cambiano da sole (decisione di #62): si elencano con il collegamento per modificarle.
      * Fuori dall'impronta: non sono parte dell'effetto sui prospetti.
+     * Se l'area resta la stessa e cambia solo l'attività (`$perAttivita`), sono quelle che portano la vecchia attività (#91).
      *
      * @return list<array{cosa: string, url: string}>
      */
-    private static function daRivedere(string $colonna, int $id, string $area): array
+    private static function daRivedere(string $colonna, int $id, string $area, bool $perAttivita = false, ?int $attivitaId = null): array
     {
-        $regole = Regola::where($colonna, $id)->where('area', $area)->orderBy('nome')->get()->map(fn (Regola $r) => ['cosa' => "Regola «{$r->nome}»", 'url' => route('regole.modifica', $r)]);
-        $righe = ConversioneCausale::where($colonna, $id)->where('area', $area)->orderBy('causale')->get()->map(fn (ConversioneCausale $c) => ['cosa' => "Riga di conversione «{$c->causale}»", 'url' => route('conversione')]);
+        $vecchie = fn ($q) => $q->where($colonna, $id)->where('area', $area)->when($perAttivita, fn ($q) => $q->where('attivita_id', $attivitaId));
+        $regole = $vecchie(Regola::query())->orderBy('nome')->get()->map(fn (Regola $r) => ['cosa' => "Regola «{$r->nome}»", 'url' => route('regole.modifica', $r)]);
+        $righe = $vecchie(ConversioneCausale::query())->orderBy('causale')->get()->map(fn (ConversioneCausale $c) => ['cosa' => "Riga di conversione «{$c->causale}»", 'url' => route('conversione')]);
 
         return $regole->concat($righe)->all();
     }

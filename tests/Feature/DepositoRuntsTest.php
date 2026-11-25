@@ -10,6 +10,7 @@ use App\Models\Conto;
 use App\Models\DatiEsercizio;
 use App\Models\DestinazioneAvanzo;
 use App\Models\EsercizioStorico;
+use App\Models\Giroconto;
 use App\Models\ImpostazioniAssociazione;
 use App\Models\Imputazione;
 use App\Models\Iniziativa;
@@ -174,7 +175,7 @@ class DepositoRuntsTest extends TestCase
     public function test_l_esercizio_approvato_si_scarica_in_pdfa_1b_con_il_nome_di_deposito(): void
     {
         $this->esercizio2026();
-        $this->raccoltaOccasionale(); // l'allegato di una raccolta sta nello stesso PDF/A
+        $this->raccoltaOccasionale('Notte delle {lanterne} {PAGENO}'); // l'allegato di una raccolta sta nello stesso PDF/A; le graffe: veraPDF controlla anche lo spazio di larghezza zero di `Pdf::testo` (#91)
         $this->approva();
 
         $r = $this->come($this->tesoriere)->get('/esercizi/2026/deposito.pdf')->assertOk();
@@ -210,6 +211,51 @@ class DepositoRuntsTest extends TestCase
 
         $this->assertLessThan(strpos($deposito, '<h1>Modello D'), strpos($deposito, '<tocpagebreak'));
         $this->assertStringNotContainsString('<tocpagebreak', $prospetto);
+    }
+
+    public function test_un_giroconto_a_cavallo_d_anno_si_approva_e_si_deposita(): void
+    {
+        $this->esercizio2026();
+        $banca = Conto::factory()->create(['nome' => 'Banca', 'tipo' => 'banca', 'riga_modello_d' => 'depositi', 'aperto_il' => '2026-01-01', 'saldo_iniziale' => 100000]);
+        $uscita = Movimento::factory()->create(['conto_id' => $banca->id, 'verso' => 'uscita', 'importo' => 20000, 'data' => '2026-12-31', 'inserito_da' => $this->tesoriere->id, 'stato' => 'confermato']);
+        $entrata = Movimento::factory()->create(['conto_id' => $this->cassa->id, 'verso' => 'entrata', 'importo' => 20000, 'data' => '2027-01-02', 'inserito_da' => $this->tesoriere->id, 'stato' => 'confermato']);
+        Giroconto::create(['uscita_id' => $uscita->id, 'entrata_id' => $entrata->id, 'regola' => 'prova', 'confermato_da' => $this->tesoriere->id, 'confermato_il' => now()]);
+
+        $this->approva();
+        $this->come($this->tesoriere)->get('/esercizi/2026/deposito.pdf')->assertOk();
+        $this->deposita('2027-04-20')->assertSessionHasNoErrors();
+
+        $this->assertSame('depositato', DatiEsercizio::per(2026)->stato);
+    }
+
+    public function test_il_pdf_di_deposito_non_porta_gli_avvisi_interni_nemmeno_la_quadratura(): void
+    {
+        $this->esercizio2026();
+        $banca = Conto::factory()->create(['nome' => 'Banca', 'tipo' => 'banca', 'riga_modello_d' => 'depositi', 'aperto_il' => '2026-01-01', 'saldo_iniziale' => 100000]);
+        $uscita = Movimento::factory()->create(['conto_id' => $banca->id, 'verso' => 'uscita', 'importo' => 20000, 'data' => '2026-12-31', 'inserito_da' => $this->tesoriere->id, 'stato' => 'confermato']);
+        $entrata = Movimento::factory()->create(['conto_id' => $this->cassa->id, 'verso' => 'entrata', 'importo' => 20000, 'data' => '2027-01-02', 'inserito_da' => $this->tesoriere->id, 'stato' => 'confermato']);
+        Giroconto::create(['uscita_id' => $uscita->id, 'entrata_id' => $entrata->id, 'regola' => 'prova', 'confermato_da' => $this->tesoriere->id, 'confermato_il' => now()]);
+        $this->approva();
+
+        $testo = json_encode(Deposito::documenti(Deposito::istantanea(2026)), JSON_UNESCAPED_UNICODE);
+
+        $this->assertStringNotContainsString('Non quadra', $testo);
+        $this->assertStringNotContainsString('Avvisi', $testo);
+    }
+
+    public function test_una_versione_approvata_con_imputazioni_fuori_dal_prospetto_non_produce_il_pdf_di_deposito(): void
+    {
+        $this->esercizio2026();
+        $this->approva();
+        $versione = VersioneEsercizio::where('esercizio', 2026)->sole();
+        $istantanea = $versione->istantanea;
+        $istantanea['modello_d']['anomalie'] = ['2 imputazioni di uscite sono senza voce Modello D']; // approvata prima di #91
+        $versione->forceFill(['istantanea' => $istantanea])->save();
+
+        $this->come($this->tesoriere)->get('/esercizi/2026/deposito.pdf')->assertStatus(422);
+        // Nemmeno con un'impronta presa a mano si deposita: l'esercizio resta approvato, e si riapre per correggerlo.
+        $this->come($this->tesoriere)->post('/esercizi/2026/deposito', ['data' => '2027-04-20', 'impronta' => Deposito::impronta(2026)])->assertSessionHasErrors('modello_d');
+        $this->assertSame('approvato', DatiEsercizio::per(2026)->stato);
     }
 
     public function test_un_esercizio_aperto_non_ha_il_pdf_di_deposito(): void
@@ -256,6 +302,42 @@ class DepositoRuntsTest extends TestCase
         $this->assertStringStartsWith('%PDF-', $pdf);
         $this->assertStringNotContainsString('/URI', $pdf);
         $this->assertSame(6, preg_match_all('/\/Subtype \/Link/', $pdf), "Solo i collegamenti interni dell'indice: titolo e pagina di ognuno dei tre documenti");
+    }
+
+    /** #90, #91: l'mPDF del prospetto non fa richieste di rete, nemmeno per un «//host/x», che la whitelist dei wrapper lascia passare e mPDF riscrive in http://. */
+    public function test_il_pdf_rifiuta_ogni_richiesta_remota(): void
+    {
+        $mpdf = Pdf::mpdf(false, true);
+        $fetcher = (new \ReflectionProperty($mpdf, 'assetFetcher'))->getValue($mpdf);
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('non fa richieste di rete');
+        $fetcher->fetchDataFromPath('//127.0.0.1:9/x.png');
+    }
+
+    /** #91: mPDF sostituisce {PAGENO}, {nbpg}, {nb} e {DATE …} in tutto il documento: nel testo libero si spezzano, nel piede restano. */
+    public function test_i_segnaposto_di_mpdf_nel_testo_libero_non_si_sostituiscono(): void
+    {
+        $libero = 'Fiera {PAGENO} di {nbpg}, {nb} il {DATE Y}';
+        $sezioni = [['titolo' => $libero, 'colonne' => [$libero], 'righe' => [['celle' => [$libero], 'grassetto' => false]]]];
+
+        $html = Pdf::html('T', [$libero], [], 'piede', [['titolo' => $libero, 'sezioni' => $sezioni]]);
+
+        foreach (['{PAGENO}', '{nbpg}', '{nb}', '{DATE Y}'] as $segnaposto) {
+            $this->assertStringNotContainsString($segnaposto, $html['intestazione'].$html['corpo']);
+        }
+        $this->assertStringContainsString('Pagina {PAGENO} di {nbpg}', $html['piede']);
+        $this->assertSame("Fiera {\u{200B}PAGENO} di {\u{200B}nbpg}, {\u{200B}nb} il {\u{200B}DATE Y}", Pdf::testo($libero));
+        $this->assertStringStartsWith('%PDF-', Pdf::deposito('T', [$libero], [['titolo' => $libero, 'sezioni' => $sezioni]], 'piede'));
+    }
+
+    /** #91: i metadati dicono «Fiera & C.», non «Fiera &amp; C.» (l'HTML del corpo non ha un `<title>` che mPDF rilegge già escapato). */
+    public function test_il_titolo_nei_metadati_del_pdf_non_e_escapato(): void
+    {
+        $pdf = Pdf::crea('Fiera & C. · 2026', ['Assoc'], [], 'p');
+
+        $this->assertSame(1, preg_match('/\/Title \((.*?)\)\s*\/CreationDate/s', $pdf, $m), 'Il titolo sta nei metadati come stringa UTF-16');
+        $this->assertSame('Fiera & C. · 2026', mb_convert_encoding($m[1], 'UTF-8', 'UTF-16'));
     }
 
     public function test_il_nome_di_un_iniziativa_con_un_link_non_porta_un_uri_nel_pdf_scaricato(): void

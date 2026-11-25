@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Area;
 use App\Esercizio\Riclassificazione;
+use App\Esercizio\SchemaModelloD;
 use App\Models\Attivita;
 use App\Models\DatiEsercizio;
 use App\Models\Iniziativa;
@@ -29,7 +30,7 @@ class RiclassificazioneController extends Controller
             'iniziative' => Iniziativa::with('predefiniti.attivita')->whereNull('archiviata_il')->orderBy('nome')->get()->filter(fn (Iniziativa $i) => $i->predefinitiPer($esercizio) !== null),
             'attivita' => Attivita::whereNull('archiviata_il')->orderBy('area')->orderBy('nome')->get(),
             'tipologie' => Tipologia::orderBy('verso')->orderBy('nome')->get(),
-            'voci' => DB::table('voci_modello_d')->where('esercizio', $esercizio)->orderBy('area')->orderBy('voce')->get()->groupBy('tipologia_id'),
+            'voci' => DB::table('voci_modello_d')->where('esercizio', $esercizio)->orderBy('area')->orderBy('voce')->get()->each(fn ($v) => $v->voce = SchemaModelloD::voceInTabella($v->area, $v->voce))->groupBy('tipologia_id'), // #91: in area C la tabella dice solo C1
         ]);
     }
 

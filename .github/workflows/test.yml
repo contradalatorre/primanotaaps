@@ -26,10 +26,10 @@ jobs:
       - name: Test
         run: docker compose run --rm -e PDF_DI_PROVA=/app/storage/app/deposito-di-prova.pdf tools composer test
 
-      # Conformità PDF/A-1b del PDF di deposito (#18): veraPDF, versione fissata, esce con errore se il file non è conforme.
+      # Conformità PDF/A-1b del PDF di deposito (#18): veraPDF, fissata per tag e per digest (il tag da solo si può spostare), esce con errore se il file non è conforme.
       # Immagine ufficiale del progetto veraPDF (https://verapdf.org): l'unico validatore PDF/A open source di riferimento; gira solo qui, mai su Aruba.
       - name: Validazione PDF/A-1b (veraPDF)
-        run: docker run --rm -v "$PWD/storage/app:/data" verapdf/cli:v1.30.4 --flavour 1b /data/deposito-di-prova.pdf
+        run: docker run --rm -v "$PWD/storage/app:/data" verapdf/cli:v1.30.4@sha256:c2ac9448973a56acd833c81441e38d2dca58ea26a2ce1621e9a32e85d3d2728f --flavour 1b /data/deposito-di-prova.pdf
 
       - name: Scrittura del .env di pubblicazione
         run: sh scripts/prova-scrivi-env.sh

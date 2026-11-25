@@ -3,9 +3,13 @@
 namespace App\Esercizio;
 
 use App\Euro;
+use App\Models\Attivita;
+use App\Models\Conto;
 use App\Models\DatiEsercizio;
+use App\Models\Imputazione;
 use App\Models\Iniziativa;
 use App\Models\LiberalitaNonMonetaria;
+use App\Models\Movimento;
 use App\Models\RaccoltaOccasionale;
 use App\Models\RegistroModifica;
 use App\Models\Tipologia;
@@ -158,9 +162,22 @@ final class Raccolte
                 throw ValidationException::withMessages(['riga' => $verso === 'entrata' ? 'Una entrata va in una riga dei proventi.' : 'Una uscita va in una riga degli oneri.']);
             }
             $chiave = ['esercizio' => $anno, 'tipologia_id' => $tipologia];
+            // Come la tabella delle voci (`Riclassificazione`): una riga che serve non si toglie. Si bloccano conti e movimenti dell'anno prima di leggere le imputazioni (MySQL, REPEATABLE READ),
+            // nell'ordine di `Deposito::deposita`, e si guarda alle imputazioni C2 vere, quelle dell'attività di raccolta occasionale (#89, #91).
+            if ($riga === null) {
+                Conto::orderBy('id')->lockForUpdate()->get(['id']);
+                $movimenti = Movimento::whereBetween('data', ["$anno-01-01", "$anno-12-31"])->orderBy('id')->lockForUpdate()->pluck('id');
+            }
             $prima = DB::table('righe_raccolta')->where($chiave)->lockForUpdate()->value('riga');
             if ($prima === $riga) {
                 return;
+            }
+            if ($riga === null) {
+                $usi = Imputazione::whereIn('movimento_id', $movimenti)->where('area', 'C')->where('tipologia_id', $tipologia)
+                    ->whereIn('attivita_id', Attivita::where('raccolta', 'occasionale')->select('id'))->lockForUpdate()->count();
+                if ($usi > 0) {
+                    throw ValidationException::withMessages(['riga' => "Nel $anno $usi ".($usi === 1 ? 'imputazione di una raccolta occasionale usa' : 'imputazioni di raccolte occasionali usano').' questa tipologia: la riga non si toglie finché serve. Riclassifica prima quei movimenti.']);
+                }
             }
             $riga === null ? DB::table('righe_raccolta')->where($chiave)->delete() : DB::table('righe_raccolta')->updateOrInsert($chiave, ['riga' => $riga]);
             RegistroModifica::create([

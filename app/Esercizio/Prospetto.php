@@ -6,6 +6,8 @@ use App\Euro;
 use App\Giroconti;
 use App\Models\Conto;
 use App\Models\DestinazioneAvanzo;
+use App\Models\EsercizioStorico;
+use App\Models\Giroconto;
 use App\Models\ImpostazioniAssociazione;
 use App\Models\Imputazione;
 use App\Models\Movimento;
@@ -221,5 +223,38 @@ final class Prospetto
         }
 
         return $impedimenti;
+    }
+
+    /**
+     * Gli avvisi dell'elenco di controllo sulla quadratura del Modello D (`$m`, di `modelloD`): non bloccano l'approvazione (#91), perché un giroconto a cavallo d'anno non si corregge.
+     * Se non quadra, dicono la differenza e i giroconti confermati con una metà nell'anno e l'altra in un altro, che la spiegano; poi, se la liquidità di inizio anno non è
+     * la chiusura dell'anno prima, che è l'altro modo di non tornare (un conto aperto il 2/1 con un saldo iniziale, che `saldi` conta già al 1/1).
+     *
+     * @return list<array{testo: string, link: ?string}>
+     */
+    public static function avvisiQuadratura(int $anno, array $m): array
+    {
+        $avvisi = [];
+        if (($testo = Tabelle::avvisoQuadratura($m)) !== null) {
+            $dellAnno = Movimento::whereBetween('data', ["$anno-01-01", "$anno-12-31"])->select('id');
+            $cavallo = Giroconto::with('uscita.conto', 'entrata.conto')->where(fn (Builder $g) => $g->whereIn('uscita_id', $dellAnno)->orWhereIn('entrata_id', $dellAnno))->get()
+                ->filter(fn (Giroconto $g) => $g->uscita->data->year !== $g->entrata->data->year && ! $g->uscita->trashed() && ! $g->entrata->trashed());
+            if ($cavallo->isNotEmpty()) {
+                $testo .= ' Giroconti a cavallo d’anno, che la spiegano: '.$cavallo->map(function (Giroconto $g) use ($anno) {
+                    [$qui, $altra] = $g->uscita->data->year === $anno ? [$g->uscita, $g->entrata] : [$g->entrata, $g->uscita];
+
+                    return ($qui->verso === 'uscita' ? 'uscita' : 'entrata').' di '.Euro::formatta($qui->importo).' € del '.$qui->data->format('d/m/Y').' su «'.$qui->conto->nome.'» (l’altra metà è del '.$altra->data->format('d/m/Y').')';
+                })->implode('; ').'.';
+            }
+            $avvisi[] = ['testo' => $testo, 'link' => null];
+        }
+
+        $chiusuraPrima = self::conti($anno - 1)->isEmpty() || EsercizioStorico::where('esercizio', $anno - 1)->exists() ? null : array_sum(array_map(fn (Saldo $s) => $s->finale, self::saldi($anno - 1)));
+        if ($chiusuraPrima !== null && $chiusuraPrima !== $m['liquidita']['iniziale']) {
+            $avvisi[] = ['testo' => 'La liquidità iniziale del '.$anno.' ('.Euro::formatta($m['liquidita']['iniziale']).' €) non è la chiusura del '.($anno - 1).' ('.Euro::formatta($chiusuraPrima).' €): '
+                .'un conto aperto dopo il 1° gennaio con un saldo iniziale è contato fin dal 1/1.', 'link' => route('conti')];
+        }
+
+        return $avvisi;
     }
 }

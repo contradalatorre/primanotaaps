@@ -206,6 +206,14 @@ class ImportFoglioCassaTest extends TestCase
         $this->assertStringContainsString('non c’è la scheda «Cassa»', session('errors')->first());
     }
 
+    public function test_una_seconda_scheda_cassa_non_usata_non_rifiuta_il_foglio_con_colonne_oltre_il_tetto(): void
+    {
+        $largo = [['a', [null, 59], 'saldo']];
+        $cassa = [['Data', 'Nuova causale', 'Descrizione', 'Entrate', 'Uscite'], ['15/01/2026', 'Tesseramento ord', 'Quote tessere', 120]];
+
+        $this->carica(self::ods(['Cassa' => $cassa, 'Cassa 2025' => $largo]), nome: 'cassa.ods')->assertSessionHasNoErrors();
+    }
+
     public function test_la_voce_ammessa_della_tabella_si_controlla_sull_anno_dei_movimenti_della_cassa_e_non_su_quello_di_oggi(): void
     {
         $this->importa(self::foglio()); // movimenti del 2026
