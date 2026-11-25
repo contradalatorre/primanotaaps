@@ -45,6 +45,9 @@ class MascheratoreTest extends TestCase
         yield 'causale dopo il nome, tutto maiuscolo' => ['BONIFICO DA ROSSI MARIO QUOTA SOCIALE', 'BONIFICO DA [nome] QUOTA SOCIALE'];
         yield 'rimborso dopo il nome' => ['BONIFICO A FAVORE DI ROSSI MARIO RIMBORSO SPESE CENA', 'BONIFICO A FAVORE DI [nome] RIMBORSO SPESE CENA'];
         yield 'cena dopo il nome' => ['ORD. NERI LUCA CENA SOCIALE', 'ORD. [nome] CENA SOCIALE'];
+        yield 'un cognome che è anche una parola di ente' => ['BONIFICO DA CROCE MARIO', 'BONIFICO DA [nome]'];
+        yield 'un cognome che è anche una parola di causale' => ['BONIFICO DA CORSO LUCA PER CENA', 'BONIFICO DA [nome] PER CENA'];
+        yield 'un cognome che è anche una parola di causale, dopo il nome' => ['BONIFICO DA LUCA CORSO PER CENA', 'BONIFICO DA [nome] PER CENA'];
         yield 'un ente con un luogo' => ['Bonifico da Pro Loco di Siena', 'Bonifico da Pro Loco di Siena'];
         yield 'una persona e un ente' => ['BONIFICO DA ROSSI MARIO E ACME SRL', 'BONIFICO DA [nome] E ACME SRL'];
 

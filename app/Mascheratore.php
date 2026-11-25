@@ -28,7 +28,7 @@ final class Mascheratore
     private const FINE_DEL_NOME = [
         'per', 'causale', 'rif', 'riferimento', 'cro', 'trn', 'saldo', 'iban',
         'quota', 'quote', 'rimborso', 'contributo', 'sponsorizzazione', 'acconto', 'iscrizione', 'cena', 'affitto', 'compenso', 'pagamento', 'fattura', 'spese',
-        'donazione', 'offerta', 'tessera', 'tesseramento', 'rata', 'anticipo', 'abbonamento', 'cauzione', 'caparra', 'ricevuta', 'corso', 'lezione',
+        'donazione', 'offerta', 'tessera', 'tesseramento', 'rata', 'anticipo', 'abbonamento', 'cauzione', 'caparra', 'ricevuta', 'lezione',
     ];
 
     /**
@@ -37,7 +37,7 @@ final class Mascheratore
      */
     private const ENTI = [
         'srl', 'spa', 'snc', 'sas', 'sapa', 'ssd', 'asd', 'aps', 'odv', 'ets', 'onlus', 'coop', 'cooperativa', 'societa', 'associazione', 'comune', 'banca', 'ditta', 'studio', 'fondazione',
-        'consorzio', 'parrocchia', 'contrada', 'loco', 'proloco', 'circolo', 'club', 'gruppo', 'comitato', 'polisportiva', 'scuola', 'istituto', 'unione', 'lega', 'croce', 'misericordia',
+        'consorzio', 'parrocchia', 'contrada', 'loco', 'proloco', 'circolo', 'club', 'gruppo', 'comitato', 'polisportiva', 'scuola', 'istituto', 'unione', 'misericordia',
         'confraternita', 'diocesi', 'ente', 'museo', 'teatro', 'hotel', 'ristorante', 'osteria', 'trattoria',
     ];
 
