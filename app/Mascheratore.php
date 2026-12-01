@@ -15,8 +15,8 @@ use Illuminate\Support\Str;
  */
 final class Mascheratore
 {
-    /** Solo formule bancarie specifiche: un «da» nudo prenderebbe aziende e parole comuni («POS DA AMAZON», «PRELIEVO DA ATM»). Il punto e i due punti dopo ORD/MITT. sono facoltativi («ORD: …» nell'estratto, «ORD.ROSSI» senza spazio). */
-    private const FORMULE = '(?<![\p{L}])(?i:a\s+favore\s+di|a\s+fav|ordinante|ord|mittente|mitt|benef|beneficiario|bonifico\s+da|per\s+conto\s+di)(?:\.[:\s]*|(?![\p{L}])[:\s]+)';
+    /** Solo formule bancarie specifiche: un «da» nudo prenderebbe aziende e parole comuni («POS DA AMAZON», «PRELIEVO DA ATM»). Il punto e i due punti dopo ORD/MITT. sono facoltativi («ORD: …» nell'estratto); senza spazio dopo il punto («ORD.ROSSI») vale solo se segue una parola di almeno due lettere che non sia N, NR o una che chiude il nome: «ORD.N.123» e «ORD.ACQUISTO» sono ordini. */
+    private const FORMULE = '(?<![\p{L}])(?i:a\s+favore\s+di|a\s+fav|ordinante|ord|mittente|mitt|benef|beneficiario|bonifico\s+da|per\s+conto\s+di)(?:\.(?:[:\s]++|(?=(?!(?i:n|nr|'.self::FINE_DEL_NOME.')(?![\p{L}]))\p{L}{2}))|(?![\p{L}])[:\s]+)';
 
     /** I titoli con il punto («SIG.», «DOTT.SSA»...): prefisso della persona, restano in chiaro. Senza il punto sono una parola come le altre. */
     private const TITOLO = '(?i:sig\.?ra\.?|dott\.?ssa\.?|prof\.?ssa\.?|(?:sig|dott|dr|prof|avv|ing|geom|rag|arch|cav|comm)\.)\s*';
@@ -32,17 +32,16 @@ final class Mascheratore
 
     /**
      * Tra due persone: «E», «E/O», «&», «PER CONTO DI», trattino con gli spazi (senza spazi il trattino è nel cognome doppio), oppure virgola, barra, punto e virgola o trattino lungo anche senza spazi.
-     * Non vale se segue un'altra formula o un'etichetta (fino a tre parole e i due punti): «ORD: ROSSI MARIO;BENEF: BIANCHI LUCA», «;DATA VALUTA: …» sono due campi.
+     * Non vale se segue un'altra formula, né se subito dopo un punto e virgola c'è un'etichetta (fino a tre parole e i due punti): «ORD: ROSSI MARIO;BENEF: BIANCHI LUCA», «;DATA VALUTA: …» sono due campi. Con gli altri separatori l'etichetta sta dopo la seconda persona («E BIANCHI LUCA CRO: 123»).
      * shortcut: restano fuori «+», «-BIANCHI» senza spazio prima, «(VERDI ANNA)» e un numero tra la formula e il nome («ORD: SOCIO 2026 ROSSI MARIO»): il nome che segue resta in chiaro, rischio residuo di #27; si aggiunge il formato che lo storico perde davvero.
      */
-    private const SEPARATORE = '(?:\s+(?:[eE]\/[oO]|[eE&\-]|(?i:per\s+conto\s+di))\s+|\s*[,\/;–—]\s*)(?!'.self::FORMULE.'|(?:\p{L}+\.?\s+){0,2}\p{L}+\.?:)';
+    private const SEPARATORE = '(?:\s++(?:[eE]\/[oO]|[eE&\-]|(?i:per\s+conto\s+di))\s++|\s*+[,\/–—]\s*+|\s*+;\s*+(?!(?:\p{L}+\.?\s+){0,2}\p{L}+\.?:))(?!'.self::FORMULE.')';
 
-    /** Dove il nome finisce: parole che nei testi bancari seguono il nome, e non lo sono (nei testi tutto maiuscolo la maiuscola non le distingue dal nome). */
-    private const FINE_DEL_NOME = [
-        'per', 'socio', 'socia', 'soci', 'palio', 'bolletta', 'bollette', 'utenza', 'utenze', 'fornitura', 'energia', 'canone', 'assicurazione', 'polizza', 'imposta', 'tassa', 'multa', 'biglietto', 'biglietti', 'serata', 'pranzo', 'merenda', 'acquisto', 'ricarica', 'stipendio', 'causale', 'rif', 'riferimento', 'cro', 'trn', 'saldo', 'iban',
-        'quota', 'quote', 'rimborso', 'contributo', 'sponsorizzazione', 'acconto', 'iscrizione', 'cena', 'affitto', 'compenso', 'pagamento', 'fattura', 'spese',
-        'donazione', 'offerta', 'tessera', 'tesseramento', 'rata', 'anticipo', 'abbonamento', 'cauzione', 'caparra', 'ricevuta', 'lezione',
-    ];
+    /** Dove il nome finisce: parole che nei testi bancari seguono il nome, e non lo sono (nei testi tutto maiuscolo la maiuscola non le distingue dal nome). Una stringa con le parole separate da «|» perché entra anche nell'espressione di FORMULE. */
+    private const FINE_DEL_NOME = 'per|socio|socia|soci|terzi|terzo|associati|associato|palio|bolletta|bollette|utenza|utenze|fornitura|energia|canone|assicurazione|polizza|imposta|tassa|multa|biglietto|biglietti|serata|pranzo|merenda|acquisto|ricarica|stipendio|causale|rif|riferimento|cro|trn|saldo|iban'
+        .'|quota|quote|rimborso|contributo|sponsorizzazione|acconto|iscrizione|cena|affitto|compenso|pagamento|fattura|spese'
+        .'|donazione|offerta|tessera|tesseramento|rata|anticipo|abbonamento|cauzione|caparra|ricevuta|lezione'
+        .'|noleggio|servizio|servizi|lavori|lavoro|forniture|manutenzione|consulenza|trasporto|trasporti|prestazione|vendita|riparazione|installazione';
 
     /**
      * Forme societarie e del terzo settore: stanno in fondo al nome dell'ente («Panificio Rossi S.n.c.», «PASTICCERIA IL DOLCE FORNO SRL»), quindi salvano il pezzo in qualunque posizione compaiano (senza punti e maiuscole),
@@ -167,7 +166,7 @@ final class Mascheratore
                 if (in_array($parola, self::FORME_DELL_ENTE, true) || ($i === 0 && in_array($parola, self::ENTI, true))) {
                     return $candidato;
                 }
-                if (in_array($parola, self::FINE_DEL_NOME, true) || in_array($parola, self::ENTI, true) || in_array($parola, self::FORME_DELL_ENTE, true)) {
+                if (in_array($parola, explode('|', self::FINE_DEL_NOME), true) || in_array($parola, self::ENTI, true) || in_array($parola, self::FORME_DELL_ENTE, true)) {
                     if ($nome === [] && $primaPersona) {
                         $testa .= $pezzo;
 

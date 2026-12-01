@@ -119,8 +119,29 @@ class MascheratoreTest extends TestCase
         yield 'ORD. senza spazio' => ['ORD.ROSSI MARIO', 'ORD.[nome]'];
         yield 'MITT. senza spazio' => ['MITT.ROSSI MARIO SALDO', 'MITT.[nome] SALDO'];
 
+        // revisione 2 (#93): l'etichetta con i due punti ferma una persona solo subito dopo il punto e virgola
+        yield 'seconda persona e CRO: con E' => ['ORD: ROSSI MARIO E BIANCHI LUCA CRO: 123', 'ORD: [nome] E [nome] CRO: 123'];
+        yield 'seconda persona e TRN: con la virgola' => ['ORD: ROSSI MARIO, BIANCHI LUCA TRN: 0123', 'ORD: [nome], [nome] TRN: 0123'];
+        yield 'seconda persona e RIF: con la barra' => ['ORD: ROSSI MARIO/BIANCHI LUCA RIF: 77', 'ORD: [nome]/[nome] RIF: 77'];
+        yield 'seconda persona e CAUSALE:' => ['BONIFICO DA ROSSI MARIO E BIANCHI ANNA CAUSALE: QUOTA', 'BONIFICO DA [nome] E [nome] CAUSALE: QUOTA'];
+        yield 'seconda persona con particella e i due punti' => ['ORD: ROSSI MARIO E DE LUCA ANNA: SALDO', 'ORD: [nome] E [nome]: SALDO'];
+        yield 'etichetta dopo il punto e virgola con lo spazio' => ['ORD: ROSSI MARIO; DATA VALUTA: 28/04', 'ORD: [nome]; DATA VALUTA: 28/04'];
+
+        // revisione 2 (#93): parole di prestazione chiudono il nome
+        yield 'NOLEGGIO dopo il nome' => ['ORD: ROSSI MARIO NOLEGGIO ACME SRL', 'ORD: [nome] NOLEGGIO ACME SRL'];
+        yield 'SERVIZIO dopo il nome' => ['ORD: ROSSI MARIO SERVIZIO ACME SRL', 'ORD: [nome] SERVIZIO ACME SRL'];
+        yield 'LAVORI dopo il nome' => ['ORD: ROSSI MARIO LAVORI ACME SRL', 'ORD: [nome] LAVORI ACME SRL'];
+
+        // revisione 2 (#93): ORD. nel senso di ordine, TERZI
+        yield 'ORD.N. è un ordine' => ['SALDO ORD.N.123 ACME', 'SALDO ORD.N.123 ACME'];
+        yield 'RIF. ORD.N. è un ordine' => ['RIF. ORD.N. 4521 FORNITURA', 'RIF. ORD.N. 4521 FORNITURA'];
+        yield 'ORD.ACQUISTO è un ordine' => ['PAGAMENTO ORD.ACQUISTO MATERIALE EDILE', 'PAGAMENTO ORD.ACQUISTO MATERIALE EDILE'];
+        yield 'ORD.NR è un ordine' => ['ORD.NR.55 SALDO', 'ORD.NR.55 SALDO'];
+        yield 'PER CONTO DI TERZI' => ['BONIFICO PER CONTO DI TERZI', 'BONIFICO PER CONTO DI TERZI'];
+
         // rischi dichiarati con uno shortcut nel mascheratore: restano in chiaro
         yield 'rischio dichiarato: una causale prima di una seconda persona' => ['ORD: ROSSI MARIO / QUOTA ROSSI ANNA', 'ORD: [nome] / QUOTA ROSSI ANNA'];
+        yield 'rischio dichiarato: una parola di prestazione fuori elenco, prima di una ditta' => ['ORD: ROSSI MARIO IMPIANTO ACME SRL', 'ORD: ROSSI MARIO IMPIANTO ACME SRL'];
         yield 'rischio dichiarato: il più' => ['ORD: ROSSI MARIO + BIANCHI LUCA', 'ORD: [nome] + BIANCHI LUCA'];
         yield 'rischio dichiarato: un numero prima del nome' => ['ORD: SOCIO 2026 ROSSI MARIO', 'ORD: SOCIO 2026 ROSSI MARIO'];
 
