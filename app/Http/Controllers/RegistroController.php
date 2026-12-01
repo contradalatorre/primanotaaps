@@ -12,7 +12,7 @@ class RegistroController extends Controller
     public function index(Request $request)
     {
         $utenteId = $request->integer('utente') ?: null;
-        $oggetto = in_array($request->query('oggetto'), ['conto', 'movimento', 'tipologia', 'attivita', 'iniziativa', 'tag', 'import', 'manuale', 'nota', 'regola', 'conversione', 'impostazioni', 'esercizio', 'dati_esercizio', 'riga_figurativa', 'destinazione_avanzo', 'raccolta_occasionale', 'tesoriere_in_carica', 'passaggio_consegne'], true) ? $request->query('oggetto') : null;
+        $oggetto = in_array($request->query('oggetto'), ['conto', 'movimento', 'tipologia', 'attivita', 'iniziativa', 'tag', 'import', 'manuale', 'nota', 'regola', 'conversione', 'impostazioni', 'esercizio', 'dati_esercizio', 'riga_figurativa', 'destinazione_avanzo', 'raccolta_occasionale', 'tesoriere_in_carica', 'passaggio_consegne', 'nota_esercizio'], true) ? $request->query('oggetto') : null;
 
         return view('registro', [
             'righe' => RegistroModifica::with('user')

@@ -12,7 +12,7 @@
                 <option value="">Tutti</option>
                 <option value="movimento" @selected($oggetto === 'movimento')>Movimenti</option>
                 <option value="conto" @selected($oggetto === 'conto')>Conti</option>
-                @foreach (['tipologia' => 'Tipologie', 'attivita' => 'Attività', 'iniziativa' => 'Iniziative', 'tag' => 'Tag', 'import' => 'Import', 'manuale' => 'Manuale', 'nota' => 'Note', 'regola' => 'Regole', 'impostazioni' => 'Impostazioni', 'esercizio' => 'Esercizi', 'dati_esercizio' => 'Dati degli esercizi', 'riga_figurativa' => 'Righe figurative', 'destinazione_avanzo' => 'Destinazioni dell’avanzo', 'raccolta_occasionale' => 'Raccolte fondi occasionali', 'tesoriere_in_carica' => 'Tesoriere in carica', 'passaggio_consegne' => 'Passaggi di consegne'] as $valore => $etichetta)
+                @foreach (['tipologia' => 'Tipologie', 'attivita' => 'Attività', 'iniziativa' => 'Iniziative', 'tag' => 'Tag', 'import' => 'Import', 'manuale' => 'Manuale', 'nota' => 'Note', 'regola' => 'Regole', 'impostazioni' => 'Impostazioni', 'esercizio' => 'Esercizi', 'dati_esercizio' => 'Dati degli esercizi', 'riga_figurativa' => 'Righe figurative', 'destinazione_avanzo' => 'Destinazioni dell’avanzo', 'raccolta_occasionale' => 'Raccolte fondi occasionali', 'tesoriere_in_carica' => 'Tesoriere in carica', 'passaggio_consegne' => 'Passaggi di consegne', 'nota_esercizio' => 'Note degli esercizi'] as $valore => $etichetta)
                     <option value="{{ $valore }}" @selected($oggetto === $valore)>{{ $etichetta }}</option>
                 @endforeach
             </select>

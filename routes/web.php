@@ -25,6 +25,7 @@ use App\Http\Controllers\ManualeController;
 use App\Http\Controllers\MigrazioniController;
 use App\Http\Controllers\MovimentiController;
 use App\Http\Controllers\NoteController;
+use App\Http\Controllers\ParereAiController;
 use App\Http\Controllers\PassaggioController;
 use App\Http\Controllers\PreferenzeController;
 use App\Http\Controllers\RaccolteController;
@@ -113,6 +114,9 @@ Route::middleware(['auth', VerificaAccountGoogle::class, ProvaMiddleware::class]
         Route::get('/test', [VerificheController::class, 'indice'])->name('test-esercizio.indice');
         Route::get('/esercizi/{anno}/test', [VerificheController::class, 'mostra'])->where('anno', '[1-9][0-9]{3}')->name('test-esercizio');
     });
+    // Il parere dell'AI sui test, salvato come nota dell'esercizio, e la sua archiviazione (#67).
+    Route::post('/esercizi/{anno}/test/parere-ai', [ParereAiController::class, 'chiedi'])->where('anno', '[1-9][0-9]{3}')->middleware('can:chiedere_suggerimenti_ai')->name('parere-ai');
+    Route::post('/note-esercizio/{nota}/archivia', [ParereAiController::class, 'archivia'])->where('nota', '[0-9]+')->middleware('can:chiedere_suggerimenti_ai')->name('note-esercizio.archivia');
     Route::middleware('can:gestire_esercizio')->where(['anno' => '[1-9][0-9]{3}', 'riga' => '[0-9]+'])->group(function () {
         Route::post('/esercizi/{anno}/test/criterio', [VerificheController::class, 'confermaCriterio'])->name('test-esercizio.criterio');
         Route::put('/esercizi/{anno}/test/annotazione', [VerificheController::class, 'annotazione'])->name('test-esercizio.annotazione'); // #54

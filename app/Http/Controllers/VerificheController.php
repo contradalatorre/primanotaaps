@@ -5,9 +5,11 @@ namespace App\Http\Controllers;
 use App\Esercizio\Annotazione;
 use App\Esercizio\Deposito;
 use App\Esercizio\Differenze;
+use App\Esercizio\ParereAi;
 use App\Esercizio\Secondarieta;
 use App\Esercizio\Verifiche;
 use App\Models\DatiEsercizio;
+use App\Models\NotaEsercizio;
 use App\Models\RegistroModifica;
 use App\Models\VersioneEsercizio;
 use Illuminate\Http\RedirectResponse;
@@ -45,6 +47,10 @@ class VerificheController extends Controller
             'soglie' => $test['soglie'],
             'confronto' => $test['confronto'],
             'annotazione' => ['proposta' => $proposta, 'salvata' => $dati->annotazione_in_calce, 'testo' => $dati->annotazione_in_calce ?? $proposta],
+            'parere' => [
+                'impedimento' => ParereAi::impedimento($anno, $test), 'stima' => ParereAi::stima(),
+                'note' => NotaEsercizio::dellEsercizio($anno)->with('autore', 'archiviataDa')->get(),
+            ],
             'inAttesa' => Verifiche::inAttesa($anno),
             'inAttesaPrecedente' => $test['inAttesa'],
             'aggiornatoAl' => now(),

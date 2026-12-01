@@ -58,6 +58,12 @@ TESTO;
         return filled(config('services.anthropic.key')) && ! app(Prova::class)->attiva();
     }
 
+    /** Perché l'AI non si può chiamare (`configurata()` è falso). */
+    public static function perche(): string
+    {
+        return app(Prova::class)->attiva() ? 'Nello spazio di prova l’AI non si chiama.' : 'La chiave dell’AI non è configurata.';
+    }
+
     public static function automatica(): bool
     {
         return (bool) ImpostazioniAssociazione::per(today()->year)?->ai_automatico;
@@ -173,7 +179,7 @@ TESTO;
             return $esito;
         }
         if (! self::configurata()) {
-            return self::fallisce($candidati, app(Prova::class)->attiva() ? 'Nello spazio di prova l’AI non si chiama.' : 'La chiave dell’AI non è configurata.', $esito);
+            return self::fallisce($candidati, self::perche(), $esito);
         }
 
         $archivio = Storico::archivio();
@@ -287,8 +293,8 @@ TESTO;
         }
     }
 
-    /** Il testo uguale per ogni richiesta (così la cache lo riconosce): istruzioni, manuale (con le spiegazioni delle tipologie) senza HTML e mascherato, e iniziative attive. */
-    private static function sistema(Mascheratore $mascheratore): string
+    /** Il testo uguale per ogni richiesta (così la cache lo riconosce): le istruzioni (quelle dei pareri sui test, #67, sono altre), manuale (con le spiegazioni delle tipologie) senza HTML e mascherato, e iniziative attive. */
+    public static function sistema(Mascheratore $mascheratore, string $istruzioni = self::ISTRUZIONI): string
     {
         $iniziative = Iniziativa::attive()->with('predefiniti')->orderBy('nome')->get()->map(function (Iniziativa $i) {
             $predefiniti = $i->predefiniti->sortByDesc('esercizio')->first();
@@ -296,7 +302,7 @@ TESTO;
             return '- '.$i->nome.($predefiniti ? ' (area '.$predefiniti->area->value.')' : '');
         })->join("\n");
 
-        return self::ISTRUZIONI."\n\n".ManualeSezione::testo(fn (string $testo) => $mascheratore->maschera($testo))."\n\n## Iniziative attive\n\n".($iniziative ?: '(nessuna)');
+        return $istruzioni."\n\n".ManualeSezione::testo(fn (string $testo) => $mascheratore->maschera($testo))."\n\n## Iniziative attive\n\n".($iniziative ?: '(nessuna)');
     }
 
     /** @return array<string,mixed> lo schema JSON della risposta per i movimenti di un verso: tipologie e iniziative sono elenchi chiusi */
