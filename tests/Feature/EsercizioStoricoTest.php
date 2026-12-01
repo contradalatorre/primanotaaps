@@ -302,7 +302,7 @@ class EsercizioStoricoTest extends TestCase
         }
 
         foreach ([1, 2] as $_) {
-            (require database_path('migrations/2026_12_28_100000_rimaschera_esempi_classificazione.php'))->up();
+            (require database_path('migrations/2026_12_28_300000_rimaschera_esempi_classificazione.php'))->up();
 
             $this->assertSame(array_values($testi), EsempioClassificazione::orderBy('data')->pluck('descrizione')->all());
             $this->assertSame(array_values($testi), EsempioClassificazione::orderBy('data')->pluck('causale')->all());
