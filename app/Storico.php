@@ -32,6 +32,9 @@ final class Storico
     /** Somiglianza minima delle descrizioni quando la causale è un'altra o manca. */
     public const SOGLIA_MOLTO_SIMILE = 0.85;
 
+    /** Quante parole utili deve avere un esempio perché si proponga anche con un'altra causale. */
+    public const PAROLE_MINIME_ESEMPIO = 2;
+
     /** Quante conferme coerenti servono perché l'app proponga di creare una regola. */
     public const CONFERME_PER_REGOLA = 3;
 
@@ -81,7 +84,10 @@ final class Storico
             }
             [$confrontate, $causaleConfrontata] = $p->esempio ? $mascherati : [$parole, $causale];
             $s = self::somiglianza($confrontate, $p->parole);
-            if ($s < self::SOGLIA_MOLTO_SIMILE && ! ($causaleConfrontata !== null && $causaleConfrontata === $p->causale && $s >= self::SOGLIA_STESSA_CAUSALE)) {
+            $stessaCausale = $causaleConfrontata !== null && $causaleConfrontata === $p->causale && $s >= self::SOGLIA_STESSA_CAUSALE;
+            // Un esempio rimasto con una sola parola utile (#93) somiglia del tutto a qualunque movimento che finisce allo stesso modo: da solo non basta, serve la stessa causale.
+            $moltoSimile = $s >= self::SOGLIA_MOLTO_SIMILE && ! ($p->esempio && count($p->parole) < self::PAROLE_MINIME_ESEMPIO);
+            if (! $moltoSimile && ! $stessaCausale) {
                 continue;
             }
             if ($migliore === null || $s > $punteggio || ($s === $punteggio && $p->data->greaterThan($migliore->data))) {

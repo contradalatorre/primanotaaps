@@ -290,6 +290,25 @@ class EsercizioStoricoTest extends TestCase
         $this->assertSame($testi, EsempioClassificazione::orderBy('data')->pluck('causale')->all());
     }
 
+    public function test_la_migrazione_nuova_riapplica_le_regole_e_si_puo_rilanciare(): void
+    {
+        $this->utenteCon('Consigliere', [], ['name' => 'Giulia Bianchi']);
+        $testi = ['ORD: ROSSI MARIO GRUPPO PICCOLI' => 'ORD: [nome] GRUPPO PICCOLI', 'ORD: ROSSI MARIO/BIANCHI LUCA' => 'ORD: [nome]/[nome]', 'ORD: ENEL ENERGIA BOLLETTA' => 'ORD: ENEL ENERGIA BOLLETTA'];
+        foreach (array_keys($testi) as $i => $testo) {
+            EsempioClassificazione::create([
+                'verso' => 'uscita', 'causale' => $testo, 'descrizione' => $testo, 'data' => '2025-03-0'.($i + 1),
+                'tipologia_id' => Tipologia::where('nome', 'Assicurazioni')->value('id'), 'area' => 'E',
+            ]);
+        }
+
+        foreach ([1, 2] as $_) {
+            (require database_path('migrations/2026_12_28_300000_rimaschera_esempi_classificazione.php'))->up();
+
+            $this->assertSame(array_values($testi), EsempioClassificazione::orderBy('data')->pluck('descrizione')->all());
+            $this->assertSame(array_values($testi), EsempioClassificazione::orderBy('data')->pluck('causale')->all());
+        }
+    }
+
     public function test_gli_esempi_alimentano_lo_storico_delle_proposte_su_un_movimento_del_2026(): void
     {
         $url = $this->anteprimaUrl($this->carica($this->foglio('xlsx', $this->schede())));
@@ -329,6 +348,25 @@ class EsercizioStoricoTest extends TestCase
             'descrizione' => 'BONIFICO A FAVORE DI NERI LUCA', 'causale' => null, 'stato' => 'da_classificare']);
 
         $this->assertNull(Storico::migliore(Storico::archivio(), $movimento));
+    }
+
+    /** Un esempio che, tolto il nome, ha una sola parola utile (#93): vale 1.0 con qualunque bonifico che finisce allo stesso modo, quindi da solo non si propone. */
+    public function test_un_esempio_con_una_sola_parola_utile_si_propone_solo_con_la_stessa_causale(): void
+    {
+        $esempio = EsempioClassificazione::create([
+            'verso' => 'uscita', 'causale' => 'BONIFICO DA [nome]', 'descrizione' => 'BONIFICO DA [nome] RIMBORSO', 'data' => '2025-03-01',
+            'tipologia_id' => Tipologia::where('nome', 'Assicurazioni')->value('id'), 'area' => 'E',
+        ]);
+        $cassa = Conto::factory()->create(['aperto_il' => '2026-01-01', 'saldo_iniziale' => 0]);
+        $nuovo = fn (array $extra) => Movimento::factory()->create($extra + ['conto_id' => $cassa->id, 'verso' => 'uscita', 'importo' => 3000, 'data' => '2026-03-02', 'stato' => 'da_classificare']);
+
+        $altraCausale = $nuovo(['descrizione' => 'BONIFICO DA NERI LUCA RIMBORSO', 'causale' => 'GIROCONTO']);
+        $senzaCausale = $nuovo(['descrizione' => 'BONIFICO DA NERI LUCA RIMBORSO', 'causale' => null]);
+        $stessaCausale = $nuovo(['descrizione' => 'BONIFICO DA NERI LUCA RIMBORSO', 'causale' => 'BONIFICO DA NERI LUCA']);
+
+        $this->assertNull(Storico::migliore(Storico::archivio(), $altraCausale));
+        $this->assertNull(Storico::migliore(Storico::archivio(), $senzaCausale));
+        $this->assertTrue(Storico::migliore(Storico::archivio(), $stessaCausale)?->esempio?->is($esempio) ?? false);
     }
 
     public function test_il_dizionario_degli_utenti_si_costruisce_una_volta_per_esecuzione(): void
