@@ -15,8 +15,11 @@ use Illuminate\Support\Str;
  */
 final class Mascheratore
 {
-    /** Solo formule bancarie specifiche: un «da» nudo prenderebbe aziende e parole comuni («POS DA AMAZON», «PRELIEVO DA ATM»). Il punto e i due punti dopo ORD/MITT. sono facoltativi («ORD: …» nell'estratto). */
-    private const FORMULE = '(?<![\p{L}])(?i:a\s+favore\s+di|a\s+fav|ordinante|ord|mittente|mitt|benef|beneficiario|bonifico\s+da)\.?(?![\p{L}])[:\s]+';
+    /** Solo formule bancarie specifiche: un «da» nudo prenderebbe aziende e parole comuni («POS DA AMAZON», «PRELIEVO DA ATM»). Il punto e i due punti dopo ORD/MITT. sono facoltativi («ORD: …» nell'estratto, «ORD.ROSSI» senza spazio). */
+    private const FORMULE = '(?<![\p{L}])(?i:a\s+favore\s+di|a\s+fav|ordinante|ord|mittente|mitt|benef|beneficiario|bonifico\s+da|per\s+conto\s+di)(?:\.[:\s]*|(?![\p{L}])[:\s]+)';
+
+    /** I titoli con il punto («SIG.», «DOTT.SSA»...): prefisso della persona, restano in chiaro. Senza il punto sono una parola come le altre. */
+    private const TITOLO = '(?i:sig\.?ra\.?|dott\.?ssa\.?|prof\.?ssa\.?|(?:sig|dott|dr|prof|avv|ing|geom|rag|arch|cav|comm)\.)\s*';
 
     /** Un nome dopo una formula: parola con la maiuscola, iniziale con il punto, sigla a punti (S.n.c.), o un «[nome]» già messo dal dizionario (che gira prima delle formule): per la formula è una parola come le altre. */
     private const PAROLA = '\[nome\]|\p{Lu}(?:\.\p{L})+\.?|\p{Lu}\.|\p{Lu}[\p{L}\'’]+(?:-\p{Lu}[\p{L}\'’]+)*';
@@ -25,10 +28,14 @@ final class Mascheratore
      * Una persona: fino a otto parole, con le particelle minuscole in mezzo («Maria Luisa de Rossi»).
      * shortcut: dalla nona parola in poi il nome resta in chiaro; nei testi tutto maiuscolo, senza parole che chiudono il nome, un limite più alto mangerebbe la causale e farebbe perdere gli esempi allo storico.
      */
-    private const PERSONA = '(?:'.self::PAROLA.')(?:\s+(?:(?:de|del|della|dei|degli|di|van|von|la|lo)\s+)?(?:'.self::PAROLA.')){0,7}';
+    private const PERSONA = '(?:'.self::TITOLO.')?(?:'.self::PAROLA.')(?:\s+(?:(?:de|del|della|dei|degli|di|van|von|la|lo)\s+)?(?:'.self::PAROLA.')){0,7}';
 
-    /** Tra due persone: «E», «&», virgola, barra o trattino con gli spazi (senza spazi il trattino è nel cognome doppio). */
-    private const SEPARATORE = '(?:\s+[eE&-]\s+|\s*[,\/]\s*)';
+    /**
+     * Tra due persone: «E», «E/O», «&», «PER CONTO DI», trattino con gli spazi (senza spazi il trattino è nel cognome doppio), oppure virgola, barra, punto e virgola o trattino lungo anche senza spazi.
+     * Non vale se segue un'altra formula: «ORD: ROSSI MARIO;BENEF: BIANCHI LUCA» sono due campi.
+     * shortcut: restano fuori «+», «-BIANCHI» senza spazio prima, «(VERDI ANNA)» e un numero tra la formula e il nome («ORD: SOCIO 2026 ROSSI MARIO»): il nome che segue resta in chiaro, rischio residuo di #27; si aggiunge il formato che lo storico perde davvero.
+     */
+    private const SEPARATORE = '(?:\s+(?:[eE]\/[oO]|[eE&\-]|(?i:per\s+conto\s+di))\s+|\s*[,\/;–—]\s*)(?!'.self::FORMULE.')';
 
     /** Dove il nome finisce: parole che nei testi bancari seguono il nome, e non lo sono (nei testi tutto maiuscolo la maiuscola non le distingue dal nome). */
     private const FINE_DEL_NOME = [
@@ -38,8 +45,9 @@ final class Mascheratore
     ];
 
     /**
-     * Forme societarie e del terzo settore: stanno in fondo al nome dell'ente («Panificio Rossi S.n.c.», «ACME SRL»), quindi salvano il pezzo se compaiono tra le prime tre parole (senza punti e maiuscole).
-     * Più lontano chiudono il nome come ogni altro ente: «ROSSI MARIO AMICI DEL CUORE ONLUS» maschera il nome. Per #27 aziende ed enti passano in chiaro: «ROSSI MARIO SRL» è una ditta.
+     * Forme societarie e del terzo settore: stanno in fondo al nome dell'ente («Panificio Rossi S.n.c.», «PASTICCERIA IL DOLCE FORNO SRL»), quindi salvano il pezzo in qualunque posizione compaiano (senza punti e maiuscole),
+     * purché prima non ci sia una parola che chiude il nome (FINE_DEL_NOME) o un ente. Per #27 aziende ed enti passano in chiaro: «ROSSI MARIO SRL» è una ditta.
+     * shortcut: «ROSSI MARIO AMICI DEL CUORE ONLUS» resta tutto in chiaro (è un'associazione, e un nome davanti alla sua forma non si distingue dal nome dell'ente); è il rischio dichiarato, si restringe se lo storico mostra nomi di persona persi così.
      */
     private const FORME_DELL_ENTE = ['srl', 'spa', 'snc', 'sas', 'sapa', 'aps', 'odv', 'ets', 'onlus'];
 
@@ -138,13 +146,17 @@ final class Mascheratore
     }
 
     /**
-     * I primi nomi di `$candidato`, fino a una parola che chiude il nome, diventano `[nome]`; se un ente apre il pezzo (o una forma societaria sta tra le prime parole) non cambia niente.
+     * I primi nomi di `$candidato`, fino a una parola che chiude il nome, diventano `[nome]`; se un ente apre il pezzo (o una forma societaria sta prima di ogni parola che chiude il nome) non cambia niente.
      * Per la prima persona dopo la formula le parole di causale in testa restano e il nome è quello che segue («ORD: SOCIO ROSSI MARIO»); per le altre («ROSSI MARIO, QUOTA SOCIALE») una causale in testa
      * vuol dire che non è una persona.
      * shortcut: un cognome uguale a una parola di causale, dopo il nome («MARIO CENA»), resta in chiaro; è il rischio residuo deciso in #27.
+     * shortcut: per le persone dopo la prima una causale in testa lascia in chiaro il nome che segue («ORD: ROSSI MARIO / QUOTA ROSSI ANNA»): senza un elenco dei nomi non si distingue da «ROSSI MARIO, QUOTA SOCIALE»; si risolve con l'anagrafica dei soci (vedi `degliUtenti`).
      */
     private function dopoLaFormula(string $candidato, bool $primaPersona = false): string
     {
+        if (preg_match('/^'.self::TITOLO.'/u', $candidato, $titolo) && $titolo[0] !== '') {
+            return $titolo[0].$this->dopoLaFormula(substr($candidato, strlen($titolo[0])), $primaPersona);
+        }
         $pezzi = preg_split('/(\s+)/u', $candidato, -1, PREG_SPLIT_DELIM_CAPTURE);
         $testa = '';
         $nome = [];
@@ -152,7 +164,7 @@ final class Mascheratore
         foreach ($pezzi as $i => $pezzo) {
             if ($i % 2 === 0) {
                 $parola = mb_strtolower(str_replace('.', '', Str::ascii($pezzo)));
-                if (($i <= 4 && in_array($parola, self::FORME_DELL_ENTE, true)) || ($i === 0 && in_array($parola, self::ENTI, true))) {
+                if (in_array($parola, self::FORME_DELL_ENTE, true) || ($i === 0 && in_array($parola, self::ENTI, true))) {
                     return $candidato;
                 }
                 if (in_array($parola, self::FINE_DEL_NOME, true) || in_array($parola, self::ENTI, true) || in_array($parola, self::FORME_DELL_ENTE, true)) {
