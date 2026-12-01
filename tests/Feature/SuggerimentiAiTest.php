@@ -360,4 +360,43 @@ class SuggerimentiAiTest extends TestCase
         Http::assertSent(fn (Request $r) => str_contains($r->url(), 'api.anthropic.com'));
         $this->assertGreaterThan(0, Movimento::whereNotNull('proposta_ai')->count());
     }
+
+    public function test_gli_esempi_dello_storico_vanno_mascherati_anche_senza_causale_e_su_paypal_il_nome_non_esce(): void
+    {
+        $this->httpDaCapo(['api.anthropic.com/*' => $this->risposta([$this->suggerimento(1)])]);
+        User::factory()->create(['name' => 'Mario Rossi']);
+        $utenze = Tipologia::where('nome', 'Utenze')->value('id');
+        $carnevale = Iniziativa::where('nome', 'Carnevale')->value('id');
+        // Due precedenti confermati: uno di banca senza causale, con un nome di utente; uno PayPal, dove la descrizione è il nome di chi paga.
+        $banca = $this->movimento('BONIFICO DA Mario Rossi bolletta della luce aprile');
+        $banca->forceFill(['causale' => null])->save();
+        $paypal = Conto::factory()->create(['tipo' => 'paypal', 'nome' => 'PayPal', 'formato_import' => 'paypal_csv', 'riga_modello_d' => 'depositi', 'aperto_il' => '2026-01-01', 'saldo_iniziale' => 0]);
+        $pagante = Movimento::factory()->create(['conto_id' => $paypal->id, 'manuale' => false, 'inserito_da' => $this->tesoriere->id, 'descrizione' => 'Giulia Neri bolletta della luce', 'importo' => 2000, 'verso' => 'uscita', 'data' => '2026-04-10']);
+        foreach ([$banca, $pagante] as $precedente) {
+            Classificazione::salva($this->tesoriere, $precedente, null, [['tipologia_id' => $utenze, 'iniziativa_id' => $carnevale]]);
+            Classificazione::conferma($this->tesoriere, $precedente, Classificazione::versione($precedente->refresh()));
+        }
+        $this->movimento('Bolletta della luce maggio');
+
+        $this->chiedi();
+
+        Http::assertSent(function (Request $richiesta) {
+            $corpo = $richiesta->body();
+            $this->assertStringContainsString('"esempi":[{', $corpo); // gli esempi ci sono
+            $this->assertStringContainsString('[controparte PayPal]', $corpo);
+            foreach (['Mario', 'Rossi', 'Giulia', 'Neri'] as $nome) {
+                $this->assertStringNotContainsString($nome, $corpo);
+            }
+
+            return true;
+        });
+    }
+
+    public function test_il_banner_compare_subito_dopo_l_import(): void
+    {
+        $this->httpDaCapo(null);
+        $this->movimento();
+
+        $this->actingAs($this->tesoriere)->get(route('import.mostra', $this->import))->assertSeeText('1 movimento senza proposta: chiedere un suggerimento all’AI?');
+    }
 }

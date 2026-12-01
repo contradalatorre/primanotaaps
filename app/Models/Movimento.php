@@ -141,7 +141,7 @@ class Movimento extends Model
 
     /**
      * Da dove viene la proposta in corso, o null se non ce n'è.
-     * shortcut: le fonti sono persone, regole, storico, tabella di conversione del foglio e AI (#66, `proposta_ai`). Da caricare prima: `proponente`, `regola`, `conversioneCausale`, `storicoMovimento` e `storicoEsempio`.
+     * Le fonti sono persone, regole, storico, tabella di conversione del foglio e AI (#66, `proposta_ai`). Da caricare prima: `proponente`, `regola`, `conversioneCausale`, `storicoMovimento` e `storicoEsempio`.
      */
     public function fonteProposta(): ?string
     {

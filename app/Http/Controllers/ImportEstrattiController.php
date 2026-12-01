@@ -18,6 +18,7 @@ use App\Models\RegistroModifica;
 use App\Models\User;
 use App\Onboarding\Prova;
 use App\Regole;
+use App\Revisione;
 use App\SuggerimentiAi;
 use Carbon\CarbonInterface;
 use Illuminate\Http\RedirectResponse;
@@ -115,6 +116,9 @@ class ImportEstrattiController extends Controller
             $dati += ['classi' => $classi, 'saldoApp' => $atteso, 'foglio' => $foglio, 'buco' => $foglio !== null || $import->saldo_iniziale === null || $atteso === $import->saldo_iniziale ? null : $this->buco($conto, $import)];
         } else {
             $dati += ['conflitti' => $import->conflitti()->with('movimento')->get(), 'movimenti' => $import->movimenti()->count(), 'foglio' => $import->controlli];
+            if ($import->stato === 'confermato' && auth()->user()->can('chiedere_suggerimenti_ai')) {
+                $dati['revisione'] = new Revisione($import->load('conto')); // il banner dell'AI (#66) compare subito dopo l'import, non solo nella revisione
+            }
         }
 
         return view('import.mostra', $dati);
