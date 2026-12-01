@@ -13,11 +13,9 @@ use App\Onboarding\Prova;
 use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
-use Illuminate\Http\Client\Response;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Http;
 use Throwable;
 
 /**
@@ -36,8 +34,6 @@ final class SuggerimentiAi
     public const PER_RICHIESTA = 10;
 
     public const MASSIMO = 20;
-
-    private const URL = 'https://api.anthropic.com/v1/messages';
 
     /** Compresi i token di ragionamento, che con `effort: low` sono pochi: la prenotazione del tetto conta sempre tutto questo. */
     private const MAX_TOKEN = 4000;
@@ -60,6 +56,12 @@ TESTO;
     public static function configurata(): bool
     {
         return filled(config('services.anthropic.key')) && ! app(Prova::class)->attiva();
+    }
+
+    /** Perché l'AI non si può chiamare (`configurata()` è falso). */
+    public static function perche(): string
+    {
+        return app(Prova::class)->attiva() ? 'Nello spazio di prova l’AI non si chiama.' : 'La chiave dell’AI non è configurata.';
     }
 
     public static function automatica(): bool
@@ -177,7 +179,7 @@ TESTO;
             return $esito;
         }
         if (! self::configurata()) {
-            return self::fallisce($candidati, app(Prova::class)->attiva() ? 'Nello spazio di prova l’AI non si chiama.' : 'La chiave dell’AI non è configurata.', $esito);
+            return self::fallisce($candidati, self::perche(), $esito);
         }
 
         $archivio = Storico::archivio();
@@ -231,15 +233,11 @@ TESTO;
         ];
 
         $stima = max(1, self::costo(['token_cache_scritti' => self::token($sistema), 'token_input' => self::token(json_encode($corpo['messages']).json_encode($corpo['output_config'])), 'token_output' => self::MAX_TOKEN]));
-        $mese = now()->format('Y-m'); // lo stesso per prenotare e chiudere, anche a cavallo della mezzanotte di fine mese
-        if (! self::riserva($mese, $stima)) {
-            return self::fallisce($blocco, 'Raggiunto il tetto di spesa mensile dell’AI ('.Euro::formatta(self::tetto()).' €): lo alza un Amministratore dalle impostazioni.', $esito);
-        }
-        [$suggerimenti, $errore, $usage] = self::chiama($corpo);
-        self::chiudi($mese, $stima, $usage);
+        [$dati, $errore] = ClienteAi::chiama($corpo, $stima, 'suggerimenti');
         if ($errore !== null) {
             return self::fallisce($blocco, $errore, $esito);
         }
+        $suggerimenti = $dati['suggerimenti'];
 
         foreach ($blocco as $i => $movimento) {
             $suggerimento = collect($suggerimenti)->firstWhere('indice', $i + 1);
@@ -295,41 +293,8 @@ TESTO;
         }
     }
 
-    /** Una chiamata: i suggerimenti, l'errore (in parole nostre: il messaggio dell'API può portare dati) e il consumo. @return array{0: ?list<array<string,mixed>>, 1: ?string, 2: array<string,mixed>} */
-    private static function chiama(array $corpo): array
-    {
-        try {
-            $risposta = Http::withHeaders(['x-api-key' => (string) config('services.anthropic.key'), 'anthropic-version' => config('services.anthropic.versione_api')])
-                ->acceptJson()->timeout(90)->post(self::URL, $corpo);
-        } catch (Throwable $e) {
-            return [null, 'Non sono riuscito a contattare l’AI ('.class_basename($e).').', []];
-        }
-        $usage = (array) $risposta->json('usage', []);
-        [$suggerimenti, $errore] = self::leggi($risposta);
-
-        return [$suggerimenti, $errore, $usage];
-    }
-
-    /** @return array{0: ?list<array<string,mixed>>, 1: ?string} */
-    private static function leggi(Response $risposta): array
-    {
-        if ($risposta->failed()) {
-            return [null, 'L’AI ha risposto con un errore (HTTP '.$risposta->status().').'];
-        }
-        if (in_array($risposta->json('stop_reason'), ['refusal', 'max_tokens'], true)) {
-            return [null, 'L’AI non ha dato una risposta completa ('.$risposta->json('stop_reason').').'];
-        }
-        $testo = collect($risposta->json('content', []))->firstWhere('type', 'text')['text'] ?? null; // prima del testo può esserci un blocco di ragionamento
-        $dati = is_string($testo) ? json_decode($testo, true) : null;
-        if (! is_array($dati) || ! is_array($dati['suggerimenti'] ?? null)) {
-            return [null, 'La risposta dell’AI non è nel formato previsto.'];
-        }
-
-        return [$dati['suggerimenti'], null];
-    }
-
-    /** Il testo uguale per ogni richiesta (così la cache lo riconosce): istruzioni, manuale (con le spiegazioni delle tipologie) senza HTML e mascherato, e iniziative attive. */
-    private static function sistema(Mascheratore $mascheratore): string
+    /** Il testo uguale per ogni richiesta (così la cache lo riconosce): le istruzioni (quelle dei pareri sui test, #67, sono altre), manuale (con le spiegazioni delle tipologie) senza HTML e mascherato, e iniziative attive. */
+    public static function sistema(Mascheratore $mascheratore, string $istruzioni = self::ISTRUZIONI): string
     {
         $iniziative = Iniziativa::attive()->with('predefiniti')->orderBy('nome')->get()->map(function (Iniziativa $i) {
             $predefiniti = $i->predefiniti->sortByDesc('esercizio')->first();
@@ -337,7 +302,7 @@ TESTO;
             return '- '.$i->nome.($predefiniti ? ' (area '.$predefiniti->area->value.')' : '');
         })->join("\n");
 
-        return self::ISTRUZIONI."\n\n".ManualeSezione::testo(fn (string $testo) => $mascheratore->maschera($testo))."\n\n## Iniziative attive\n\n".($iniziative ?: '(nessuna)');
+        return $istruzioni."\n\n".ManualeSezione::testo(fn (string $testo) => $mascheratore->maschera($testo))."\n\n## Iniziative attive\n\n".($iniziative ?: '(nessuna)');
     }
 
     /** @return array<string,mixed> lo schema JSON della risposta per i movimenti di un verso: tipologie e iniziative sono elenchi chiusi */
@@ -420,50 +385,14 @@ TESTO;
      * La descrizione che può uscire. Su PayPal è il nome di chi paga (colonna «Nome»), senza formule bancarie che il mascheratore riconosca e anche per soci
      * che non sono utenti: l'app sa che è una controparte, quindi non esce, nemmeno se fosse un ente (a #27 basta che i nomi di persona non escano).
      */
-    private static function descrizione(Movimento $movimento, Mascheratore $mascheratore): string
+    public static function descrizione(Movimento $movimento, Mascheratore $mascheratore): string
     {
         return $movimento->conto->formato_import === 'paypal_csv' ? '[controparte PayPal]' : $mascheratore->maschera($movimento->descrizione);
     }
 
-    private static function token(string $testo): int
+    public static function token(string $testo): int
     {
         return intdiv(mb_strlen($testo) + self::CARATTERI_PER_TOKEN - 1, self::CARATTERI_PER_TOKEN);
-    }
-
-    /** Prenota la spesa stimata di una chiamata sul mese, a riga bloccata: due richieste insieme non passano entrambe il tetto. */
-    private static function riserva(string $mese, int $centesimi): bool
-    {
-        DB::table('consumi_ai')->insertOrIgnore(['mese' => $mese, 'created_at' => now(), 'updated_at' => now()]); // fuori dalla transazione, come altrove
-
-        return DB::transaction(function () use ($mese, $centesimi) {
-            $riga = DB::table('consumi_ai')->where('mese', $mese)->lockForUpdate()->first();
-            // Una chiamata dura al più un minuto e mezzo: una prenotazione ferma da molto di più è di un processo morto a metà, e non deve consumare il tetto per tutto il mese.
-            if ($riga->riservato > 0 && now()->subMinutes(10)->greaterThan($riga->updated_at)) {
-                DB::table('consumi_ai')->where('mese', $mese)->update(['riservato' => 0]);
-                $riga->riservato = 0;
-            }
-            if (self::costo($riga) + $riga->riservato + $centesimi > self::tetto()) {
-                return false;
-            }
-            DB::table('consumi_ai')->where('mese', $mese)->increment('riservato', $centesimi, ['updated_at' => now()]); // la data dice da quando è ferma la prenotazione
-
-            return true;
-        });
-    }
-
-    /** Toglie la prenotazione e scrive il consumo vero (zero token se la chiamata non è andata). */
-    private static function chiudi(string $mese, int $riservato, array $usage): void
-    {
-        DB::transaction(function () use ($mese, $riservato, $usage) {
-            DB::table('consumi_ai')->where('mese', $mese)->lockForUpdate()->first();
-            DB::table('consumi_ai')->where('mese', $mese)->update([
-                'token_input' => DB::raw('token_input + '.(int) ($usage['input_tokens'] ?? 0)),
-                'token_output' => DB::raw('token_output + '.(int) ($usage['output_tokens'] ?? 0)),
-                'token_cache_scritti' => DB::raw('token_cache_scritti + '.(int) ($usage['cache_creation_input_tokens'] ?? 0)),
-                'token_cache_letti' => DB::raw('token_cache_letti + '.(int) ($usage['cache_read_input_tokens'] ?? 0)),
-                'riservato' => DB::raw('riservato - '.$riservato), 'updated_at' => now(),
-            ]);
-        });
     }
 
     /**

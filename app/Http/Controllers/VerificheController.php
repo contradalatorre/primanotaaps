@@ -5,9 +5,11 @@ namespace App\Http\Controllers;
 use App\Esercizio\Annotazione;
 use App\Esercizio\Deposito;
 use App\Esercizio\Differenze;
+use App\Esercizio\ParereAi;
 use App\Esercizio\Secondarieta;
 use App\Esercizio\Verifiche;
 use App\Models\DatiEsercizio;
+use App\Models\NotaEsercizio;
 use App\Models\RegistroModifica;
 use App\Models\VersioneEsercizio;
 use Illuminate\Http\RedirectResponse;
@@ -30,7 +32,10 @@ class VerificheController extends Controller
     {
         // Depositato (#60): gli esiti dell'istantanea, non un ricalcolo.
         if ($salvata = Deposito::salvata($anno)) {
-            return view('esercizio.test-depositato', ['anno' => $anno, 'esiti' => Differenze::impronta($salvata['prospetti'])['esiti']]);
+            return view('esercizio.test-depositato', [
+                'anno' => $anno, 'esiti' => Differenze::impronta($salvata['prospetti'])['esiti'],
+                'parere' => ['impedimento' => null, 'note' => NotaEsercizio::dellEsercizio($anno)->with('autore', 'archiviataDa')->get()], // le note restano leggibili, senza pulsanti
+            ]);
         }
         $proposte = $request->boolean('proposte');
         $test = Verifiche::pagina($anno, $proposte);
@@ -45,6 +50,11 @@ class VerificheController extends Controller
             'soglie' => $test['soglie'],
             'confronto' => $test['confronto'],
             'annotazione' => ['proposta' => $proposta, 'salvata' => $dati->annotazione_in_calce, 'testo' => $dati->annotazione_in_calce ?? $proposta],
+            'parere' => [
+                // Il parere si calcola sulle sole imputazioni confermate: con l'interruttore delle proposte il pulsante guarda lo stesso test che guarda la richiesta.
+                'impedimento' => ParereAi::impedimento($anno, $proposte ? Verifiche::pagina($anno) : $test),
+                'note' => NotaEsercizio::dellEsercizio($anno)->with('autore', 'archiviataDa')->get(),
+            ],
             'inAttesa' => Verifiche::inAttesa($anno),
             'inAttesaPrecedente' => $test['inAttesa'],
             'aggiornatoAl' => now(),

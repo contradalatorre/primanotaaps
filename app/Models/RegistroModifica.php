@@ -58,6 +58,7 @@ class RegistroModifica extends Model
                 $oggetto instanceof RaccoltaOccasionale => 'raccolta_occasionale',
                 $oggetto instanceof TesoriereInCarica => 'tesoriere_in_carica',
                 $oggetto instanceof Passaggio => 'passaggio_consegne',
+                $oggetto instanceof NotaEsercizio => 'nota_esercizio',
                 default => throw new LogicException('Oggetto non previsto nel registro: '.$oggetto::class),
             },
             'oggetto_id' => $oggetto->getKey(),

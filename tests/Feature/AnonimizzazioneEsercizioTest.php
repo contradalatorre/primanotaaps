@@ -10,6 +10,7 @@ use App\Models\EsempioClassificazione;
 use App\Models\Imputazione;
 use App\Models\Iniziativa;
 use App\Models\Movimento;
+use App\Models\NotaEsercizio;
 use App\Models\RegistroModifica;
 use App\Models\Tipologia;
 use App\Models\User;
@@ -118,6 +119,21 @@ class AnonimizzazioneEsercizioTest extends TestCase
         $this->assertNull(RegistroModifica::where('oggetto_tipo', 'nota')->where('oggetto_id', $note[0])->sole()->dopo['testo']);
         // Il registro di un altro esercizio resta com'è.
         $this->assertStringContainsString('Pagato da '.self::NOME, $this->registro());
+    }
+
+    public function test_le_note_dell_esercizio_perdono_i_nomi_nel_testo_e_nei_dati_di_partenza_anche_se_il_modello_non_le_modifica(): void
+    {
+        $nota = fn (int $anno) => NotaEsercizio::create(['esercizio' => $anno, 'user_id' => $this->tesoriere->id, 'modello' => 'test', 'testo' => 'Rimborso a '.self::NOME,
+            'dati_partenza' => ['dubbi' => [['descrizione' => 'Benzina a '.self::NOME, 'importo' => 5000]], 'totali' => [['iniziativa' => 'Festa', 'importo' => 10000]]]]);
+        $vecchia = $nota(2016);
+        $altra = $nota(2017);
+
+        $this->conferma()->assertSessionHasNoErrors();
+
+        $vecchia->refresh();
+        $this->assertSame('Rimborso a [nome]', $vecchia->testo);
+        $this->assertEquals(['dubbi' => [['descrizione' => 'Benzina a [nome]', 'importo' => 5000]], 'totali' => [['iniziativa' => 'Festa', 'importo' => 10000]]], $vecchia->dati_partenza);
+        $this->assertSame('Rimborso a '.self::NOME, $altra->fresh()->testo); // un altro esercizio resta com'è
     }
 
     public function test_la_conferma_va_nel_registro_delle_modifiche_e_segna_l_esercizio(): void

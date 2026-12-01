@@ -124,6 +124,14 @@ _Avoid_: regolamento, linee guida
 La proposta di classificazione che Claude dà a un movimento senza proposta di regole e storico, solo su richiesta del Tesoriere dopo aver letto il costo stimato (o dopo ogni import, se l'Amministratore ha acceso l'automatismo, spento di serie). All'AI arrivano solo data, importo, conto, causale e descrizione già mascherati, il manuale, tipologie e iniziative attive e qualche esempio mascherato: mai note, giustificativi, IBAN, email o nomi di persone. Risponde con tipologia, iniziativa, socio o terzo, motivazione con «manuale § N» e confidenza (alta, media, bassa); diventa una proposta con fonte «AI: …» che si conferma sempre una per una. Ha un tetto di spesa mensile; senza chiave, oltre il tetto o con un errore il movimento resta da classificare, con il «Riprova».
 _Avoid_: classificazione automatica
 
+**Parere dell'AI sui test**:
+Il commento che Claude dà quando un test è vicino alla soglia o non rispettato, solo su richiesta di chi può chiedere i suggerimenti. All'AI arrivano i valori dei test, i totali per area, attività, iniziativa e tipologia, le forzature, i movimenti dubbi o di importo maggiore (mascherati) e, degli altri esercizi, solo i totali; gli scenari sulle scelte da confermare con il commercialista (oggi la Festa della Torre in A7 o in C) li calcola l'app e l'AI li commenta e ordina i rischi (riclassificazioni motivate, dati mancanti, leve gestionali, rischi interpretativi). Non applica nulla; la risposta diventa una nota dell'esercizio.
+_Avoid_: consulenza, analisi automatica
+
+**Nota dell'esercizio**:
+Il testo di un parere dell'AI salvato sull'esercizio, con data, autore (chi l'ha chiesto) e dati di partenza mascherati; non si modifica né si cancella, si archivia. Non è una nota di un movimento (non ha menzioni né dubbi, e non si scrive a mano) e non va confusa con l'annotazione in calce al rendiconto.
+_Avoid_: commento dell'esercizio
+
 ### Rendicontazione
 
 **Esercizio**:

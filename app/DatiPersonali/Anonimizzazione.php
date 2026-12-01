@@ -51,7 +51,7 @@ final class Anonimizzazione
 
     /**
      * La conferma dell'Amministratore (#27): importi e classificazione restano, la controparte resta il suo tipo (`tipo_controparte`: l'app non ha altro campo, il nome sta nella descrizione),
-     * i nomi spariscono dalle descrizioni, dalle causali, dai riferimenti dei giustificativi e dal registro delle modifiche di quei movimenti, le note si cancellano (e le loro menzioni).
+     * i nomi spariscono dalle descrizioni, dalle causali, dai riferimenti dei giustificativi, dalle note dell'esercizio (#67: testo e dati di partenza) e dal registro delle modifiche di quei movimenti, le note si cancellano (e le loro menzioni).
      * Vale anche per gli eliminati. Non è una scrittura di movimenti nel senso di #60: l'esercizio depositato resta depositato e la sua istantanea (versione approvata e deposito) non si tocca,
      * perché non ha mai nomi di persone fisiche (#27, «Esportazioni»: Modello D, rendiconto e PDF di deposito non hanno un campo controparte) e le sue cifre sono ciò che la conservazione tiene.
      *
@@ -102,6 +102,15 @@ final class Anonimizzazione
             // Gli esempi di classificazione (#43, #63) non hanno movimento: si riconoscono dalla data. Il dizionario è quello di adesso, non quello di quando furono caricati.
             foreach (DB::table('esempi_classificazione')->whereBetween('data', ["$anno-01-01", "$anno-12-31"])->get(['id', 'descrizione', 'causale']) as $e) {
                 DB::table('esempi_classificazione')->where('id', $e->id)->update(['descrizione' => $maschera($e->descrizione), 'causale' => $maschera($e->causale)]);
+            }
+
+            // Le note dell'esercizio (#67) copiano descrizioni, causali e nomi dei conti: il modello rifiuta ogni modifica, quindi si passa dalla tabella.
+            foreach (DB::table('note_esercizio')->where('esercizio', $anno)->get(['id', 'testo', 'dati_partenza']) as $n) {
+                $partenza = json_decode($n->dati_partenza, true);
+                array_walk_recursive($partenza, function (&$valore) use ($maschera) {
+                    $valore = is_string($valore) ? $maschera($valore) : $valore;
+                });
+                DB::table('note_esercizio')->where('id', $n->id)->update(['testo' => $maschera($n->testo), 'dati_partenza' => json_encode($partenza, JSON_UNESCAPED_UNICODE)]);
             }
 
             $note = [];
