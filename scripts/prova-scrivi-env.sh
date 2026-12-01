@@ -37,4 +37,7 @@ verifica 'DB_PROVA_DATABASE=d_prova sh ./scrivi-env.sh | grep -qxF "DB_PROVA_DAT
 verifica '! (DB_PROVA_DATABASE="a'"'"'b" sh ./scrivi-env.sh >/dev/null 2>&1)' "un apice singolo nel nome del database di prova è rifiutato"
 verifica '! (DRIVE_CREDENZIALI="{\"a\":1}" sh ./scrivi-env.sh >/dev/null 2>&1)' "credenziali del drive che non sono base64 sono rifiutate"
 
+verifica '! echo "$env_scritto" | grep -q "^ANTHROPIC_API_KEY"' "senza chiave dell AI il .env non ha la chiave e la pubblicazione non si ferma"
+verifica 'ANTHROPIC_API_KEY=sk-ant-inventata sh ./scrivi-env.sh | grep -qxF "ANTHROPIC_API_KEY='"'"'sk-ant-inventata'"'"'"' "la chiave dell AI è scritta alla lettera"
+
 exit "$fallimenti"

@@ -120,6 +120,10 @@ _Avoid_: data di migrazione, cut-off
 Il testo, nell'app, che spiega come si classificano i movimenti; diviso in sezioni dal numero stabile, che si cita come «manuale § 9», lo legge chiunque e lo modifica chi gestisce le regole, e ogni modifica lascia una versione nel registro delle modifiche. Il manuale è anche ciò che l'AI riceve quando propone una classificazione.
 _Avoid_: regolamento, linee guida
 
+**Suggerimento AI**:
+La proposta di classificazione che Claude dà a un movimento senza proposta di regole e storico, solo su richiesta del Tesoriere dopo aver letto il costo stimato (o dopo ogni import, se l'Amministratore ha acceso l'automatismo, spento di serie). All'AI arrivano solo data, importo, conto, causale e descrizione già mascherati, il manuale, tipologie e iniziative attive e qualche esempio mascherato: mai note, giustificativi, IBAN, email o nomi di persone. Risponde con tipologia, iniziativa, socio o terzo, motivazione con «manuale § N» e confidenza (alta, media, bassa); diventa una proposta con fonte «AI: …» che si conferma sempre una per una. Ha un tetto di spesa mensile; senza chiave, oltre il tetto o con un errore il movimento resta da classificare, con il «Riprova».
+_Avoid_: classificazione automatica
+
 ### Rendicontazione
 
 **Esercizio**:
