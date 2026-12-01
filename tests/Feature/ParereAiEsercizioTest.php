@@ -328,7 +328,7 @@ class ParereAiEsercizioTest extends TestCase
         $this->assertNotNull($nota->archiviata_il);
         $this->assertSame($this->tesoriere->id, $nota->archiviata_da);
         $this->assertStringContainsString('Festa in A7 o in C', $nota->testo);
-        $this->assertDatabaseHas('registro_modifiche', ['oggetto_tipo' => 'nota_esercizio', 'oggetto_id' => $nota->id, 'azione' => 'archiviata']);
+        $this->assertDatabaseHas('registro_modifiche', ['oggetto_tipo' => 'nota_esercizio', 'oggetto_id' => $nota->id, 'azione' => 'archiviato']);
         $this->actingAs($this->tesoriere)->get('/esercizi/2026/test')->assertSeeText('Note archiviate');
     }
 
@@ -419,6 +419,18 @@ class ParereAiEsercizioTest extends TestCase
         $this->assertStringContainsString('non è valida', session('errors')->first('parere'));
 
         $this->assertSame(0, NotaEsercizio::count());
+    }
+
+    public function test_una_risposta_senza_la_sezione_del_manuale_e_valida_e_si_salva_come_senza_sezione(): void
+    {
+        $this->httpDaCapo(['api.anthropic.com/*' => $this->risposta([['ordine' => 1, 'tipo' => 'rischio_interpretativo', 'titolo' => 'Festa in A7 o in C', 'commento' => 'Da confermare.']])]);
+        $this->esercizio(costiA: 8000);
+
+        $this->chiedi()->assertSessionHas('ok');
+
+        $nota = NotaEsercizio::sole();
+        $this->assertStringContainsString('Festa in A7 o in C: Da confermare.', $nota->testo);
+        $this->assertStringNotContainsString('manuale §', $nota->testo);
     }
 
     public function test_un_altro_parere_in_corso_sullo_stesso_esercizio_non_parte(): void

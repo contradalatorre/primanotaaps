@@ -211,7 +211,7 @@ TESTO;
             }
             $prima = $nota->istantanea();
             $nota->update(['archiviata_il' => now(), 'archiviata_da' => $utente->id]);
-            RegistroModifica::registra($utente, $nota, 'archiviata', $prima, $nota->istantanea());
+            RegistroModifica::registra($utente, $nota, 'archiviato', $prima, $nota->istantanea());
         });
     }
 
@@ -429,7 +429,7 @@ TESTO;
         if ($risposta['rischi'] !== []) {
             array_push($righe, '', 'Rischi, dal più importante');
             foreach (collect($risposta['rischi'])->sortBy('ordine')->values() as $i => $r) {
-                $righe[] = ($i + 1).'. '.self::TIPI[$r['tipo']].' — '.trim($r['titolo']).': '.trim($r['commento']).($r['sezione_manuale'] === null ? '' : ' (manuale § '.$r['sezione_manuale'].')');
+                $righe[] = ($i + 1).'. '.self::TIPI[$r['tipo']].' — '.trim($r['titolo']).': '.trim($r['commento']).(isset($r['sezione_manuale']) ? ' (manuale § '.$r['sezione_manuale'].')' : '');
             }
         }
         array_push($righe, '', 'L’AI non applica nulla: ogni riclassificazione passa dalla conferma del Tesoriere.');
