@@ -9,6 +9,7 @@ use App\Models\RegistroAccesso;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 /** Il diritto di accesso (#69, #27): l'Amministratore cerca i movimenti di una controparte e li esporta. La controparte sta nella descrizione. Nomi inventati. */
@@ -39,7 +40,7 @@ class AccessoControparteTest extends TestCase
         return Movimento::factory()->create($altro + ['conto_id' => $this->cassa->id, 'data' => $data, 'descrizione' => $descrizione, 'importo' => $importo, 'inserito_da' => $this->admin->id]);
     }
 
-    private function cerca(string $q): \Illuminate\Testing\TestResponse
+    private function cerca(string $q): TestResponse
     {
         return $this->actingAs($this->admin)->get(route('dati-personali', ['q' => $q]));
     }
