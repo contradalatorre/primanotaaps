@@ -82,6 +82,10 @@
                     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>
                     <span class="voce-testo">Ruoli</span>
                 </a>
+                <a href="{{ route('dati-personali') }}" class="voce" @if (request()->routeIs('dati-personali*', 'anonimizzazione*')) aria-current="page" @endif>
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4"/></svg>
+                    <span class="voce-testo">Dati personali</span>
+                </a>
                 <a href="{{ route('migrazioni') }}" class="voce" @if (request()->routeIs('migrazioni*')) aria-current="page" @endif>
                     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/></svg>
                     <span class="voce-testo">Migrazioni</span>

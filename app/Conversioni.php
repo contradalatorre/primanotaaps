@@ -47,7 +47,7 @@ final class Conversioni
     {
         $tabella = self::tabella();
         $movimenti->load('conto');
-        $chiusi = DatiEsercizio::anniApprovati();
+        $chiusi = DatiEsercizio::anniSenzaProposte();
         $movimenti = $movimenti->reject(fn (Movimento $m) => in_array($m->data->year, $chiusi, true));
 
         return $movimenti->sum(fn (Movimento $m) => (int) self::assegna($utente, $m, $tabella));
@@ -63,7 +63,7 @@ final class Conversioni
     {
         $tabella = self::tabella();
         $chiave = EsempiDalFoglio::chiave($riga->causale);
-        $chiusi = DatiEsercizio::anniApprovati();
+        $chiusi = DatiEsercizio::anniSenzaProposte();
         $candidati = Movimento::with('conto')->whereNotNull('import_estratto_id')->whereNotNull('causale')
             ->whereHas('conto', fn (Builder $c) => $c->where('formato_import', 'foglio_cassa'))
             ->where(fn (Builder $q) => $q->where('stato', 'da_classificare')->orWhere(fn (Builder $q) => $q->where('stato', 'proposto')->where('conversione_causale_id', $riga->id)))

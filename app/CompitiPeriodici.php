@@ -23,6 +23,7 @@ final class CompitiPeriodici
         'giroconti:orfane' => '0 8 * * *',
         'backup:esegui' => '0 3 1 * *',
         'passaggi:promemoria' => '0 8 1 * *',
+        'anonimizzazione:avvisa' => '0 8 1 * *',
     ];
 
     /**

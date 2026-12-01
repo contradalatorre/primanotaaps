@@ -260,7 +260,7 @@ final class Regole
 
     /**
      * Da classificare, o proposti da una regola o dallo storico: tutto il resto (confermati, scelte a mano) non si tocca.
-     * Gli esercizi approvati o depositati li toglie `inEserciziAperti`, dopo i lock (#59).
+     * Gli esercizi approvati, depositati o anonimizzati li toglie `inEserciziAperti`, dopo i lock (#59).
      */
     private static function candidati(): Builder
     {
@@ -270,7 +270,7 @@ final class Regole
     }
 
     /**
-     * Le regole e lo storico propongono solo sui movimenti di un esercizio aperto (#59, #16): dopo l'approvazione una regola nuova non cambia i movimenti
+     * Le regole e lo storico propongono solo sui movimenti di un esercizio aperto e non anonimizzato (#59, #16, #69): dopo l'approvazione una regola nuova non cambia i movimenti
      * di un esercizio che l'assemblea ha già visto.
      *
      * shortcut: lo stato dell'esercizio si legge senza bloccare la riga dei dati (`Approvazione::approva` blocca solo quella, e prendere il suo blocco dopo quelli
@@ -282,7 +282,7 @@ final class Regole
      */
     private static function inEserciziAperti(Collection $movimenti): Collection
     {
-        $chiusi = DatiEsercizio::anniApprovati();
+        $chiusi = DatiEsercizio::anniSenzaProposte();
 
         return $chiusi === [] ? $movimenti : $movimenti->reject(fn (Movimento $m) => in_array($m->data->year, $chiusi, true))->values();
     }

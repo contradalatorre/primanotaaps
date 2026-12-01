@@ -10,6 +10,7 @@ use App\Http\Controllers\ConversioneCausaliController;
 use App\Http\Controllers\CronController;
 use App\Http\Controllers\DatiDiClassificazioneController;
 use App\Http\Controllers\DatiEsercizioController;
+use App\Http\Controllers\DatiPersonaliController;
 use App\Http\Controllers\EmergenzaController;
 use App\Http\Controllers\EsercizioController;
 use App\Http\Controllers\EsercizioStoricoController;
@@ -286,6 +287,16 @@ Route::middleware(['auth', VerificaAccountGoogle::class, ProvaMiddleware::class]
     Route::put('/passaggi/{passaggio}/elementi/{elemento}', [PassaggioController::class, 'segnaElemento'])->where('elemento', '[0-9]+')->name('passaggio.elemento.segna');
     Route::post('/passaggi/{passaggio}/elementi', [PassaggioController::class, 'aggiungiElemento'])->middleware('can:gestire_passaggio_consegne')->name('passaggio.elemento.aggiungi');
     Route::delete('/passaggi/{passaggio}/elementi/{elemento}', [PassaggioController::class, 'togliElemento'])->where('elemento', '[0-9]+')->middleware('can:gestire_passaggio_consegne')->name('passaggio.elemento.togli');
+
+    // Dati personali (#69, #27): anonimizzazione degli esercizi finiti da 10 anni e richieste di accesso. L'Amministratore si riconosce dal permesso `gestire_utenti` (come per gli avvisi);
+    // la conferma è un'azione delicata: `password.confirm:riautentica` per intero.
+    Route::middleware('can:gestire_utenti')->group(function () {
+        Route::get('/dati-personali', [DatiPersonaliController::class, 'indice'])->name('dati-personali');
+        // Il nome cercato viaggia nel corpo di una POST, non nell'indirizzo (log del web server, cronologia del browser).
+        Route::post('/dati-personali/cerca', [DatiPersonaliController::class, 'cerca'])->name('dati-personali.cerca');
+        Route::post('/dati-personali/accesso.csv', [EsportazioniController::class, 'accesso'])->middleware('throttle:30,1')->name('dati-personali.csv');
+        Route::post('/esercizi/{anno}/anonimizzazione', [DatiPersonaliController::class, 'anonimizza'])->where('anno', '[1-9][0-9]{3}')->middleware('password.confirm:riautentica')->name('anonimizzazione.conferma');
+    });
 
     // Gestione di utenti, ruoli e assegnazioni (#35). Le scritture sono azioni delicate (#36): `password.confirm`
     // (timeout in config/auth.php, un'ora) manda a /riautentica chi ha l'ultimo accesso più vecchio.

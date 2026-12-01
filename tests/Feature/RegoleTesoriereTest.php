@@ -197,6 +197,19 @@ class RegoleTesoriereTest extends TestCase
         $this->assertSame($regola->id, $chiuso->refresh()->regola_id, 'Riaperto, torna ad avere le proposte delle regole');
     }
 
+    /** #69: un esercizio anonimizzato ma ancora aperto non riceve proposte, come uno approvato. */
+    public function test_le_regole_non_toccano_i_movimenti_di_un_esercizio_anonimizzato(): void
+    {
+        $anonimo = $this->movimento('Bolletta ENEL dicembre', 1250, 'uscita', ['data' => '2026-12-01']);
+        DatiEsercizio::create(['esercizio' => 2026, 'criterio_riparto' => 'ricavi', 'figurativi_dichiarati' => false, 'stato' => 'aperto', 'versione' => 1, 'anonimizzato_il' => now()]);
+
+        $this->assertSame([], Regole::anteprima($this->dati(), null)['presi']->all());
+        $this->creaRegola();
+
+        $this->assertSame('da_classificare', $anonimo->refresh()->stato);
+        $this->assertNull($anonimo->regola_id);
+    }
+
     public function test_l_anteprima_non_conta_come_presi_i_movimenti_che_sono_gia_della_regola(): void
     {
         $this->movimento('Bolletta ENEL maggio');
