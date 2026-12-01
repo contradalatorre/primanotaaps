@@ -55,8 +55,8 @@ final class Anonimizzazione
      * Vale anche per gli eliminati. Non è una scrittura di movimenti nel senso di #60: l'esercizio depositato resta depositato e la sua istantanea (versione approvata e deposito) non si tocca,
      * perché non ha mai nomi di persone fisiche (#27, «Esportazioni»: Modello D, rendiconto e PDF di deposito non hanno un campo controparte) e le sue cifre sono ciò che la conservazione tiene.
      *
-     * shortcut: il dizionario del mascheratore sono gli utenti (non c'è un'anagrafica dei soci) e non c'è un'anteprima; dopo la conferma `Note::scrivi` accetta ancora note sui movimenti
-     * dell'esercizio. Da chiudere quando c'è l'anagrafica, o se serve, con un'anteprima e il rifiuto delle note su un esercizio anonimizzato.
+     * Dopo la conferma l'esercizio non si scrive più (`DatiEsercizio::controllaNonAnonimizzato`).
+     * shortcut: il dizionario del mascheratore sono gli utenti (non c'è un'anagrafica dei soci) e non c'è un'anteprima. Da chiudere quando c'è l'anagrafica o se serve un'anteprima.
      *
      * Si blocca la riga dei dati e i movimenti dell'anno, e solo dopo si legge (REPEATABLE READ); il permesso dell'Amministratore si rilegge a riga bloccata (`gestire_utenti`).
      *
@@ -90,10 +90,18 @@ final class Anonimizzazione
                 foreach (DB::table('giustificativi')->whereIn('movimento_id', $gruppo)->get(['id', 'riferimento']) as $g) {
                     DB::table('giustificativi')->where('id', $g->id)->update(['riferimento' => $maschera($g->riferimento)]);
                 }
+                foreach (DB::table('imputazioni')->whereIn('movimento_id', $gruppo)->whereNotNull('forzatura_motivazione')->get(['id', 'forzatura_motivazione']) as $i) {
+                    DB::table('imputazioni')->where('id', $i->id)->update(['forzatura_motivazione' => $maschera($i->forzatura_motivazione)]);
+                }
                 foreach (DB::table('import_conflitti')->whereIn('movimento_id', $gruppo)->get(['id', 'riga']) as $c) {
                     $riga = json_decode($c->riga, true);
                     DB::table('import_conflitti')->where('id', $c->id)->update(['riga' => json_encode(array_merge($riga, array_map($maschera, array_intersect_key($riga, ['descrizione' => 1, 'causale' => 1]))), JSON_UNESCAPED_UNICODE)]);
                 }
+            }
+
+            // Gli esempi di classificazione (#43, #63) non hanno movimento: si riconoscono dalla data. Il dizionario è quello di adesso, non quello di quando furono caricati.
+            foreach (DB::table('esempi_classificazione')->whereBetween('data', ["$anno-01-01", "$anno-12-31"])->get(['id', 'descrizione', 'causale']) as $e) {
+                DB::table('esempi_classificazione')->where('id', $e->id)->update(['descrizione' => $maschera($e->descrizione), 'causale' => $maschera($e->causale)]);
             }
 
             $note = [];

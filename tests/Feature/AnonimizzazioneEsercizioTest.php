@@ -6,6 +6,7 @@ use App\Esercizio\Prospetto;
 use App\Models\Attivita;
 use App\Models\Conto;
 use App\Models\DatiEsercizio;
+use App\Models\EsempioClassificazione;
 use App\Models\Imputazione;
 use App\Models\Iniziativa;
 use App\Models\Movimento;
@@ -207,5 +208,27 @@ class AnonimizzazioneEsercizioTest extends TestCase
 
         $this->conferma(2016, $scaduto)->assertForbidden();
         $this->assertNull(DatiEsercizio::per(2016)->anonimizzato_il);
+    }
+
+    public function test_anche_la_motivazione_della_forzatura_perde_i_nomi(): void
+    {
+        DB::table('imputazioni')->where('movimento_id', $this->vecchio->id)->update(['natura_forzata' => true, 'forzatura_motivazione' => 'Lo ha chiesto '.self::NOME]);
+
+        $this->conferma();
+
+        $this->assertSame('Lo ha chiesto [nome]', DB::table('imputazioni')->where('movimento_id', $this->vecchio->id)->value('forzatura_motivazione'));
+    }
+
+    public function test_gli_esempi_di_classificazione_dell_anno_si_rimascherano_gli_altri_anni_no(): void
+    {
+        $esempio = fn (string $data) => EsempioClassificazione::create(['verso' => 'uscita', 'causale' => 'BONIFICO', 'descrizione' => 'Rimborso a '.self::NOME, 'data' => $data, 'importo' => 5000, 'area' => 'E',
+            'tipologia_id' => Tipologia::where('nome', 'Utenze')->firstOrFail()->id])->id;
+        $vecchio = $esempio('2016-03-03');
+        $recente = $esempio('2017-03-03');
+
+        $this->conferma();
+
+        $this->assertSame('Rimborso a [nome]', EsempioClassificazione::find($vecchio)->descrizione);
+        $this->assertSame('Rimborso a '.self::NOME, EsempioClassificazione::find($recente)->descrizione);
     }
 }
