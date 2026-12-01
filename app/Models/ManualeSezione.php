@@ -39,18 +39,31 @@ class ManualeSezione extends Model
         return hash('sha256', json_encode($this->only(['titolo', 'corpo'])));
     }
 
-    /** Il manuale intero in Markdown, con le spiegazioni delle tipologie attive: l'esportazione, e il testo che riceverà l'AI. */
-    public static function testo(): string
+    /**
+     * Il manuale intero in Markdown, con le spiegazioni delle tipologie attive: l'esportazione, e il testo che riceve l'AI (#66).
+     *
+     * @param  bool  $senzaHtml  per l'AI: ogni testo passa dallo stesso trattamento della pagina (`html()`: HTML grezzo e link `javascript:` tolti) e diventa testo semplice,
+     *                           così un tag o un commento scritto nel manuale non arriva al prompt
+     */
+    public static function testo(bool $senzaHtml = false): string
     {
+        $pulisci = fn (string $markdown) => $senzaHtml ? self::inTesto($markdown) : $markdown;
         $testo = "# Manuale di classificazione\n\n";
         foreach (static::orderBy('id')->get() as $s) {
-            $testo .= "## § {$s->codice} {$s->titolo}\n\n{$s->corpo}\n\n";
+            $testo .= "## § {$s->codice} {$pulisci($s->titolo)}\n\n{$pulisci($s->corpo)}\n\n";
         }
         $testo .= "## § tipologie Le tipologie\n\n";
         foreach (Tipologia::attive()->orderBy('verso')->orderBy('nome')->get() as $t) {
-            $testo .= "### {$t->nome} (".Tipologia::VERSI[$t->verso].")\n\n{$t->spiegazione}\n\n";
+            $testo .= "### {$pulisci($t->nome)} (".Tipologia::VERSI[$t->verso].")\n\n{$pulisci((string) $t->spiegazione)}\n\n";
         }
 
         return rtrim($testo)."\n";
+    }
+
+    private static function inTesto(string $markdown): string
+    {
+        $html = Str::markdown($markdown, ['html_input' => 'strip', 'allow_unsafe_links' => false]);
+
+        return trim(html_entity_decode(strip_tags(preg_replace('#</(p|h[1-6]|li|pre|blockquote|tr)>#i', "\n", $html)), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
     }
 }

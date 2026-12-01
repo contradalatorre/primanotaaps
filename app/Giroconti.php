@@ -313,7 +313,7 @@ final class Giroconti
             $movimento->imputazioni()->delete();
             $movimento->forceFill([
                 'stato' => 'confermato', 'confermato_da' => $utente->id, 'confermato_il' => now(),
-                'proposto_da' => null, 'regola_id' => null, 'storico_movimento_id' => null, 'storico_esempio_id' => null, 'conversione_causale_id' => null,
+                'proposto_da' => null, 'regola_id' => null, 'storico_movimento_id' => null, 'storico_esempio_id' => null, 'conversione_causale_id' => null, 'proposta_ai' => null,
             ])->save();
             RegistroModifica::registra($utente, $movimento, 'giroconto_confermato', $prima, $movimento->istantanea(), 'Giroconto n. '.$giroconto->id.' con «'.$altro->conto->nome.'», movimento n. '.$altro->id);
             Note::chiudiDubbi($utente, $movimento, $dubbiVisti); // confermare scioglie il dubbio (#16), ma solo quello che la scheda mostrava
