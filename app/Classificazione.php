@@ -61,9 +61,9 @@ final class Classificazione
                 }
                 // Cambiata la classificazione, la fonte «tabella di conversione» non vale più: non è più da correggere sulla tabella.
                 $stato = $cambiata ? ['confermato_da' => $utente->id, 'confermato_il' => now(), 'conversione_causale_id' => null] : [];
-            } elseif ($cambiata || $movimento->regola_id !== null || $movimento->storico_movimento_id !== null || $movimento->storico_esempio_id !== null || $movimento->conversione_causale_id !== null) {
-                // Salvare a mano una proposta di regola, dello storico o della tabella di conversione ne fa una scelta della persona (anche senza cambiare nulla): non la toccano più.
-                $stato = ['stato' => $imputazioni === [] ? 'da_classificare' : 'proposto', 'proposto_da' => $imputazioni === [] ? null : $utente->id, 'regola_id' => null, 'storico_movimento_id' => null, 'storico_esempio_id' => null, 'conversione_causale_id' => null];
+            } elseif ($cambiata || $movimento->regola_id !== null || $movimento->storico_movimento_id !== null || $movimento->storico_esempio_id !== null || $movimento->conversione_causale_id !== null || $movimento->proposta_ai !== null) {
+                // Salvare a mano una proposta di regola, dello storico, della tabella di conversione o dell'AI ne fa una scelta della persona (anche senza cambiare nulla): non la toccano più.
+                $stato = ['stato' => $imputazioni === [] ? 'da_classificare' : 'proposto', 'proposto_da' => $imputazioni === [] ? null : $utente->id, 'regola_id' => null, 'storico_movimento_id' => null, 'storico_esempio_id' => null, 'conversione_causale_id' => null, 'proposta_ai' => null];
             }
             $movimento->forceFill(['tipo_controparte' => $tipoControparte ?: null] + $stato)->save();
             RegistroModifica::registra($utente, $movimento, 'classificato', $prima, $movimento->istantanea());
@@ -176,6 +176,27 @@ final class Classificazione
         }
     }
 
+    /**
+     * Le imputazioni che l'AI propone (#66): tipologia, iniziativa e, solo senza iniziativa, l'area che l'AI indica o l'unica in cui la tipologia ha una voce Modello D
+     * per l'esercizio del movimento. Null se non si possono proporre (area da scegliere, attività di raccolta, voce non ammessa).
+     *
+     * @return list<array<string,mixed>>|null
+     */
+    public static function imputazioniDellAi(Movimento $movimento, Tipologia $tipologia, ?Iniziativa $iniziativa, ?Area $area): ?array
+    {
+        if ($iniziativa === null && $area === null) {
+            $aree = DB::table('voci_modello_d')->where(['esercizio' => $movimento->data->year, 'tipologia_id' => $tipologia->id])->distinct()->pluck('area');
+            $area = $aree->count() === 1 ? Area::from($aree->first()) : null;
+        }
+        try {
+            return self::risolvi($movimento, [[
+                'tipologia_id' => $tipologia->id, 'iniziativa_id' => $iniziativa?->id, 'area' => $iniziativa ? null : $area?->value, 'attivita_id' => null, 'tag' => [],
+            ]]);
+        } catch (ValidationException) {
+            return null;
+        }
+    }
+
     /** Il movimento ha già queste imputazioni, con i loro tag (una proposta può cambiare solo quelli): per non riscrivere una proposta che non cambia. */
     public static function haGia(Movimento $movimento, array $imputazioni): bool
     {
@@ -193,10 +214,11 @@ final class Classificazione
      * @param  list<array<string,mixed>>  $imputazioni  quelle di `imputazioniDellaRegola` o `imputazioniDelloStorico`, già controllate da chi chiama
      * @param  ?string  $tipoDiPrima  il socio o terzo che aveva la regola di prima quando ha proposto (non quello di adesso: può essere stata appena modificata)
      */
-    public static function proponi(User $utente, Movimento $movimento, ?Regola $regola, ?Precedente $precedente, array $imputazioni, ?string $tipoDiPrima = null, ?ConversioneCausale $conversione = null): void
+    public static function proponi(User $utente, Movimento $movimento, ?Regola $regola, ?Precedente $precedente, array $imputazioni, ?string $tipoDiPrima = null, ?ConversioneCausale $conversione = null, ?array $ai = null): void
     {
         $prima = $movimento->istantanea();
         $azione = match (true) {
+            $ai !== null => 'proposto_da_ai',
             $conversione !== null => 'proposto_da_conversione',
             $movimento->conversione_causale_id !== null && $regola === null && $precedente === null => 'proposta_di_conversione_tolta',
             $regola !== null => 'proposto_da_regola',
@@ -211,9 +233,10 @@ final class Classificazione
         if ($tipo !== null && $movimento->regola_id !== null && $tipo === $tipoDiPrima) {
             $tipo = null;
         }
-        $tipo ??= $regola?->tipo_controparte;
+        $tipo ??= $regola?->tipo_controparte ?? $ai['tipo_controparte'] ?? null; // l'AI propone socio o terzo solo dove nessuno l'ha già indicato
         $movimento->forceFill([
-            'stato' => $regola || $precedente || $conversione ? 'proposto' : 'da_classificare', 'proposto_da' => null, 'regola_id' => $regola?->id, 'conversione_causale_id' => $conversione?->id,
+            'stato' => $regola || $precedente || $conversione || $ai ? 'proposto' : 'da_classificare', 'proposto_da' => null, 'regola_id' => $regola?->id, 'conversione_causale_id' => $conversione?->id,
+            'proposta_ai' => $ai === null ? null : Arr::only($ai, ['motivazione', 'sezione', 'confidenza']),
             'storico_movimento_id' => $precedente?->movimento?->id, 'storico_esempio_id' => $precedente?->esempio?->id, 'tipo_controparte' => $tipo,
         ])->save();
         RegistroModifica::registra($utente, $movimento, $azione, $prima, $movimento->istantanea());

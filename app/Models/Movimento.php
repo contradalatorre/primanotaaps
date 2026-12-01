@@ -32,7 +32,7 @@ class Movimento extends Model
 
     protected function casts(): array
     {
-        return ['data' => 'date', 'data_valuta' => 'date', 'importo' => 'integer', 'commissione' => 'integer', 'saldo_parziale' => 'integer', 'manuale' => 'boolean', 'confermato_il' => 'datetime'];
+        return ['data' => 'date', 'data_valuta' => 'date', 'importo' => 'integer', 'commissione' => 'integer', 'saldo_parziale' => 'integer', 'manuale' => 'boolean', 'confermato_il' => 'datetime', 'proposta_ai' => 'array'];
     }
 
     public function conto(): BelongsTo
@@ -141,7 +141,7 @@ class Movimento extends Model
 
     /**
      * Da dove viene la proposta in corso, o null se non ce n'è.
-     * shortcut: finora le fonti sono persone, regole, storico e tabella di conversione del foglio; l'AI (#66) avrà la sua. Da caricare prima: `proponente`, `regola`, `conversioneCausale`, `storicoMovimento` e `storicoEsempio`.
+     * Le fonti sono persone, regole, storico, tabella di conversione del foglio e AI (#66, `proposta_ai`). Da caricare prima: `proponente`, `regola`, `conversioneCausale`, `storicoMovimento` e `storicoEsempio`.
      */
     public function fonteProposta(): ?string
     {
@@ -151,6 +151,7 @@ class Movimento extends Model
             $this->regola_id !== null => 'Regola: '.$this->regola->nome,
             $this->storico_movimento_id !== null => 'Storico: come il movimento del '.$this->storicoMovimento->data->format('d/m/Y'),
             $this->storico_esempio_id !== null => 'Storico: come l’esempio del '.$this->storicoEsempio->data->format('d/m/Y'),
+            $this->proposta_ai !== null => 'AI: '.rtrim($this->proposta_ai['motivazione'], '. ').(($this->proposta_ai['sezione'] ?? null) !== null ? ', manuale § '.$this->proposta_ai['sezione'] : '').', confidenza '.$this->proposta_ai['confidenza'],
             $this->proponente !== null => 'Proposta da '.$this->proponente->name,
             default => null,
         };

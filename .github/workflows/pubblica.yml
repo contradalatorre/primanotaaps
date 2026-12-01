@@ -57,6 +57,7 @@ jobs:
           DB_PROVA_DATABASE: ${{ vars.DB_PROVA_DATABASE }}
           DRIVE_CREDENZIALI: ${{ secrets.DRIVE_CREDENZIALI }}
           DRIVE_CARTELLA_BACKUP: ${{ vars.DRIVE_CARTELLA_BACKUP }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: sh scripts/scrivi-env.sh > .env
 
       # Storage: sul runner contiene solo i segnaposto del repo, e l'azione cancella dal server soltanto

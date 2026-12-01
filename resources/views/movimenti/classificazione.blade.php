@@ -16,6 +16,7 @@
         <p>{{ $movimento->descrizione }}</p>
         <p class="nota">{{ $movimento->data->format('d/m/Y') }} · {{ $movimento->conto->nome }} · esercizio {{ $movimento->data->year }}</p>
         @if ($movimento->fonteProposta()) <p class="nota">@if (($origine = $movimento->movimentoDiOrigine()) && $origine->classificabileDa(auth()->user()))<a href="{{ route('movimenti.classificazione', $origine) }}" class="link">{{ $movimento->fonteProposta() }}</a>@else{{ $movimento->fonteProposta() }}@endif</p> @endif
+        @include('movimenti.ai')
         @if ($movimento->confermato()) <p class="nota">Una nuova classificazione lo lascia confermato, a nome di chi la salva.@if ($dubbiVisti->isNotEmpty()) Cambiandola, il dubbio si chiude.@endif</p> @endif
     </div>
 

@@ -41,15 +41,14 @@ final class Revisione
 
     /**
      * I movimenti di un passo; tranne «Tutti» solo quelli ancora da confermare.
-     * Le proposte ora sono tutte di chi può confermare (in un import classifica solo chi ha `importare_e_confermare`):
-     * quando arriverà l'AI (#66), «Proposte pronte» lascerà fuori AI e consiglieri (#33, storia 72).
+     * Le proposte dell'AI (#66) restano fuori: stanno in «Da decidere» e si confermano una per una (storia 72). Le altre sono tutte di chi può confermare (in un import classifica solo chi ha `importare_e_confermare`).
      *
      * @return Collection<int, Movimento>
      */
     public function passo(string $passo): Collection
     {
         // Un dubbio resta fuori da «Conferma le proposte pronte» e dai gruppi: la conferma lo chiude (#16) e non deve succedere in silenzio. Lo si conferma con la ✓ o spuntandolo.
-        $pronta = fn (Movimento $m) => $m->stato === 'proposto' && $m->fonteProposta() !== null && $m->confermabile() && ! $m->inDubbio();
+        $pronta = fn (Movimento $m) => $m->stato === 'proposto' && $m->fonteProposta() !== null && $m->proposta_ai === null && $m->confermabile() && ! $m->inDubbio();
 
         $inGiroconto = $this->movimentiInProposta();
 
@@ -104,6 +103,18 @@ final class Revisione
         $this->girocontiConfermati ??= Giroconto::delle($this->movimenti->modelKeys())->with('uscita.conto', 'entrata.conto')->get();
 
         return $this->girocontiConfermati->first(fn (Giroconto $g) => $g->uscita_id === $movimento->id || $g->entrata_id === $movimento->id);
+    }
+
+    /**
+     * I movimenti a cui si può chiedere un suggerimento all'AI (#66): da classificare, senza giroconto e di un esercizio non approvato.
+     *
+     * @return Collection<int, Movimento>
+     */
+    public function senzaProposta(): Collection
+    {
+        $inGiroconto = $this->movimentiInProposta();
+
+        return SuggerimentiAi::candidati($this->movimenti->reject(fn (Movimento $m) => $inGiroconto->has($m->id)));
     }
 
     public function conteggio(string $passo): int
@@ -173,6 +184,10 @@ final class Revisione
      */
     public function conferma(User $utente, array $versioni): void
     {
+        // Le proposte dell'AI si confermano una per una (#66, storia 72): né in gruppo né con «Conferma i selezionati».
+        if (count($versioni) > 1 && $this->movimenti->whereIn('id', array_keys($versioni))->contains(fn (Movimento $m) => $m->stato === 'proposto' && $m->proposta_ai !== null)) {
+            throw ValidationException::withMessages(['conferma' => 'Le proposte dell’AI si confermano una per una: apri il movimento e confermalo da solo.']);
+        }
         $this->inTransazione($versioni, fn (Movimento $movimento, string $versione) => Classificazione::conferma($utente, $movimento, $versione));
     }
 

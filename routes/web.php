@@ -35,6 +35,7 @@ use App\Http\Controllers\RiclassificazioneController;
 use App\Http\Controllers\RuoliController;
 use App\Http\Controllers\SatispayController;
 use App\Http\Controllers\StatoSistemaController;
+use App\Http\Controllers\SuggerimentiAiController;
 use App\Http\Controllers\UtentiController;
 use App\Http\Controllers\VerificheController;
 use App\Http\Middleware\ProvaMiddleware;
@@ -214,6 +215,7 @@ Route::middleware(['auth', VerificaAccountGoogle::class, ProvaMiddleware::class]
         Route::post('/import/{import}/conferme', [RevisioneImportController::class, 'conferma'])->name('import.revisione.conferma');
         Route::post('/import/{import}/conferme-pronte', [RevisioneImportController::class, 'confermaPronte'])->name('import.revisione.conferma-pronte');
         Route::post('/import/{import}/iniziativa', [RevisioneImportController::class, 'iniziativa'])->name('import.revisione.iniziativa');
+        Route::post('/import/{import}/suggerimenti-ai', [SuggerimentiAiController::class, 'import'])->middleware('can:chiedere_suggerimenti_ai')->name('import.ai'); // #66
         // Giroconti (#47): abbinamento proposto, metà proposta, scioglimento. Il permesso è lo stesso della conferma.
         Route::post('/import/{import}/giroconti', [GirocontiController::class, 'conferma'])->name('import.giroconti.conferma');
         Route::post('/import/{import}/giroconti/meta', [GirocontiController::class, 'meta'])->name('import.giroconti.meta');
@@ -228,6 +230,7 @@ Route::middleware(['auth', VerificaAccountGoogle::class, ProvaMiddleware::class]
     // Classificazione (#39): il Tesoriere sempre, l'autore sul proprio movimento non confermato (controllo nel controllore).
     Route::get('/movimenti/{movimento}/classificazione', [ClassificazioneController::class, 'modifica'])->name('movimenti.classificazione');
     Route::put('/movimenti/{movimento}/classificazione', [ClassificazioneController::class, 'salva'])->name('movimenti.classificazione.salva');
+    Route::post('/movimenti/{movimento}/suggerimento-ai', [SuggerimentiAiController::class, 'movimento'])->middleware('can:chiedere_suggerimenti_ai')->name('movimenti.ai'); // #66
     Route::put('/movimenti/{movimento}/classificazione/riga', [ClassificazioneController::class, 'aggiungiRiga'])->name('movimenti.classificazione.riga'); // PUT: il form porta _method=PUT
     Route::post('/movimenti/{movimento}/giustificativi', [ClassificazioneController::class, 'aggiungiGiustificativo'])->name('movimenti.giustificativi');
     Route::delete('/giustificativi/{giustificativo}', [ClassificazioneController::class, 'rimuoviGiustificativo'])->name('giustificativi.elimina');

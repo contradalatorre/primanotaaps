@@ -8,14 +8,14 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 
 /** Le impostazioni dell'associazione con validità per esercizio (#12, storia 135): valgono dall'esercizio indicato in poi. */
-#[Fillable(['dal_esercizio', 'denominazione', 'codice_fiscale', 'numero_runts', 'affiliazione_rete', 'soglia_vicino'])]
+#[Fillable(['dal_esercizio', 'denominazione', 'codice_fiscale', 'numero_runts', 'affiliazione_rete', 'soglia_vicino', 'ai_automatico', 'ai_tetto_mensile'])]
 class ImpostazioniAssociazione extends Model
 {
     protected $table = 'impostazioni_associazione';
 
     protected function casts(): array
     {
-        return ['dal_esercizio' => 'integer', 'affiliazione_rete' => 'boolean', 'soglia_vicino' => 'integer'];
+        return ['dal_esercizio' => 'integer', 'affiliazione_rete' => 'boolean', 'soglia_vicino' => 'integer', 'ai_automatico' => 'boolean', 'ai_tetto_mensile' => 'integer'];
     }
 
     /** Le impostazioni che valgono per l'esercizio: la riga con il più grande `dal_esercizio` non oltre l'anno, o null se nessuna. */
@@ -40,7 +40,7 @@ class ImpostazioniAssociazione extends Model
         };
         $abilitato();
         // Fuori dalla transazione va solo la chiave, con i valori che già valevano per l'esercizio: i dati dell'utente si scrivono a riga bloccata e dopo il controllo.
-        $valevano = self::per($dati['dal_esercizio'])?->only(['denominazione', 'codice_fiscale', 'numero_runts', 'affiliazione_rete', 'soglia_vicino']) ?? ['denominazione' => ''];
+        $valevano = self::per($dati['dal_esercizio'])?->only(['denominazione', 'codice_fiscale', 'numero_runts', 'affiliazione_rete', 'soglia_vicino', 'ai_automatico', 'ai_tetto_mensile']) ?? ['denominazione' => ''];
         $creata = DB::table('impostazioni_associazione')->insertOrIgnore(['dal_esercizio' => $dati['dal_esercizio'], 'created_at' => now(), 'updated_at' => now()] + $valevano) === 1;
 
         DB::transaction(function () use ($dati, $utente, $abilitato, $creata) {
@@ -55,6 +55,6 @@ class ImpostazioniAssociazione extends Model
 
     public function istantanea(): array
     {
-        return $this->only(['dal_esercizio', 'denominazione', 'codice_fiscale', 'numero_runts', 'soglia_vicino']) + ['affiliazione_rete' => $this->affiliazione_rete ? 'sì' : 'no'];
+        return $this->only(['dal_esercizio', 'denominazione', 'codice_fiscale', 'numero_runts', 'soglia_vicino', 'ai_tetto_mensile']) + ['affiliazione_rete' => $this->affiliazione_rete ? 'sì' : 'no', 'ai_automatico' => $this->ai_automatico ? 'sì' : 'no'];
     }
 }

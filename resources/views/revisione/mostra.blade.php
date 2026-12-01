@@ -34,6 +34,7 @@
             @endif
         </header>
 
+        @include('revisione.ai')
         @include('regole.suggerimenti')
 
         {{-- Catena del saldo e barra dei confermati. Sul telefono la catena si riduce alla riga del saldo e si espande. --}}

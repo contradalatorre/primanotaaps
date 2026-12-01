@@ -18,6 +18,8 @@ use App\Models\RegistroModifica;
 use App\Models\User;
 use App\Onboarding\Prova;
 use App\Regole;
+use App\Revisione;
+use App\SuggerimentiAi;
 use Carbon\CarbonInterface;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -114,6 +116,9 @@ class ImportEstrattiController extends Controller
             $dati += ['classi' => $classi, 'saldoApp' => $atteso, 'foglio' => $foglio, 'buco' => $foglio !== null || $import->saldo_iniziale === null || $atteso === $import->saldo_iniziale ? null : $this->buco($conto, $import)];
         } else {
             $dati += ['conflitti' => $import->conflitti()->with('movimento')->get(), 'movimenti' => $import->movimenti()->count(), 'foglio' => $import->controlli];
+            if ($import->stato === 'confermato' && auth()->user()->can('chiedere_suggerimenti_ai')) {
+                $dati['revisione'] = new Revisione($import->load('conto')); // il banner dell'AI (#66) compare subito dopo l'import, non solo nella revisione
+            }
         }
 
         return view('import.mostra', $dati);
@@ -178,6 +183,13 @@ class ImportEstrattiController extends Controller
         if ($esito) {
             Storage::disk('local')->delete($esito[1]);
             $import = $esito[0];
+            // L'automatismo dell'AI (#66, spento di serie): a risposta data (le chiamate durano fino a 90 s l'una, e su Aruba la richiesta ha il suo limite di tempo),
+            // fuori dalla transazione e mai in modo da far fallire l'import. Una sola chiamata con un timeout breve avrebbe lasciato senza suggerimenti quasi tutti i movimenti.
+            // Non nello spazio di prova (ADR 0003): la callback gira dopo che `ProvaMiddleware` è uscito, con il database vero.
+            if (! app(Prova::class)->attiva()) {
+                $utente = $request->user();
+                app()->terminating(fn () => SuggerimentiAi::dopoUnImport($utente, $import->movimenti()->orderBy('id')->get()));
+            }
         }
 
         return redirect()->route('import.mostra', $import)->with('ok', $esito

@@ -40,6 +40,7 @@
         @unless ($dettaglio->confermato())
             <div class="conferma-dettaglio">@include('revisione.conferma', ['movimento' => $dettaglio, 'dove' => 'dettaglio', 'dopo' => $successivo, 'etichetta' => 'Conferma'])</div>
         @endunless
+        @include('movimenti.ai', ['movimento' => $dettaglio])
         @include('revisione.dubbio', ['movimento' => $dettaglio])
         @if ($giroconto)
             @if ($giroconto->suContoChiuso())

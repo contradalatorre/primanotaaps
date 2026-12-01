@@ -32,6 +32,7 @@
 
     @if ($import->stato === 'confermato')
         <p><a href="{{ route('import.revisione', $import) }}" class="bottone" data-merlo="rivedi-movimenti">Rivedi i movimenti</a></p>
+        @isset($revisione) @include('revisione.ai') @endisset
     @endif
 
     @if (! empty($foglio))
