@@ -171,6 +171,7 @@ class AnonimizzazioneEsercizioTest extends TestCase
         $this->conferma(2015)->assertSessionHasErrors('anno');
 
         $this->assertSame(0, RegistroModifica::where('azione', 'anonimizzazione')->count());
+        $this->assertDatabaseMissing('dati_esercizio', ['esercizio' => 2015]); // un anno sbagliato non lascia una riga vuota
     }
 
     public function test_una_seconda_conferma_non_rifa_niente_e_non_scrive_un_altra_riga(): void

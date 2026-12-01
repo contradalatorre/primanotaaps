@@ -68,16 +68,14 @@ final class Anonimizzazione
             $movimenti = Movimento::withTrashed()->whereBetween('data', ["$anno-01-01", "$anno-12-31"])->orderBy('id')->lockForUpdate()->get(['id', 'descrizione', 'causale', 'motivazione_eliminazione']);
         };
 
+        // Prima, senza blocchi: `sottoBlocchi` crea la riga dei dati e un anno sbagliato non deve lasciarne una vuota. Il controllo che vale è quello sotto, a riga bloccata.
+        self::controlla($anno, Movimento::withTrashed()->whereBetween('data', ["$anno-01-01", "$anno-12-31"])->exists());
+
         return DatiEsercizio::sottoBlocchi($utente, [$anno], function (array $dati) use ($utente, $anno, &$movimenti) {
             if ($dati[$anno]->anonimizzato_il !== null) {
                 self::rifiuta("L'esercizio $anno è già anonimizzato.");
             }
-            if ($anno > self::ultimoScaduto()) {
-                self::rifiuta("L'esercizio $anno non è ancora finito da ".self::ANNI.' anni.');
-            }
-            if ($movimenti->isEmpty()) {
-                self::rifiuta("L'esercizio $anno non ha movimenti da anonimizzare.");
-            }
+            self::controlla($anno, $movimenti->isNotEmpty());
 
             $mascheratore = Mascheratore::degliUtenti();
             $maschera = fn (?string $testo) => $testo === null ? null : $mascheratore->maschera($testo);
@@ -154,6 +152,16 @@ final class Anonimizzazione
         }
 
         return $cambiate;
+    }
+
+    private static function controlla(int $anno, bool $haMovimenti): void
+    {
+        if ($anno > self::ultimoScaduto()) {
+            self::rifiuta("L'esercizio $anno non è ancora finito da ".self::ANNI.' anni.');
+        }
+        if (! $haMovimenti) {
+            self::rifiuta("L'esercizio $anno non ha movimenti da anonimizzare.");
+        }
     }
 
     private static function rifiuta(string $messaggio): never
