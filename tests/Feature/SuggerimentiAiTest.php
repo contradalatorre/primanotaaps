@@ -423,6 +423,21 @@ class SuggerimentiAiTest extends TestCase
         Http::assertNothingSent(); // solo la conferma chiama l'AI
     }
 
+    public function test_la_prenotazione_conta_l_output_al_massimo_di_token_perche_include_il_ragionamento(): void
+    {
+        $riservato = null;
+        $this->httpDaCapo(['api.anthropic.com/*' => function () use (&$riservato) {
+            $riservato = (int) \DB::table('consumi_ai')->where('mese', '2026-06')->value('riservato');
+
+            return $this->risposta([$this->suggerimento(1)]);
+        }]);
+        $this->movimento();
+
+        $this->chiedi();
+
+        $this->assertGreaterThanOrEqual(SuggerimentiAi::costo(['token_output' => 4000]), $riservato);
+    }
+
     public function test_una_prenotazione_ferma_da_molto_non_consuma_il_tetto_e_una_recente_si(): void
     {
         $this->httpDaCapo(['api.anthropic.com/*' => $this->risposta([$this->suggerimento(1)])]);

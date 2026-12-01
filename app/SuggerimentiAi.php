@@ -37,7 +37,7 @@ final class SuggerimentiAi
 
     private const URL = 'https://api.anthropic.com/v1/messages';
 
-    /** Compresi i token di ragionamento, che con `effort: low` sono pochi. */
+    /** Compresi i token di ragionamento, che con `effort: low` sono pochi: la prenotazione del tetto conta sempre tutto questo. */
     private const MAX_TOKEN = 4000;
 
     private const ESEMPI = 3;
@@ -106,7 +106,7 @@ TESTO;
     }
 
     /**
-     * Il costo stimato in centesimi interi di chiedere un suggerimento per questi movimenti (al più `MASSIMO`): senza esempi veri, con una forfait per movimento.
+     * Il costo stimato in centesimi interi di chiedere un suggerimento per questi movimenti (al più `MASSIMO`): senza esempi veri, con l'output al massimo di token di ogni richiesta (come la prenotazione).
      * La prima richiesta conta la cache da scrivere, le altre da leggere: se la cache è calda, la spesa è di meno.
      *
      * @param  Collection<int, Movimento>  $movimenti
@@ -121,7 +121,7 @@ TESTO;
             foreach ($gruppo->chunk(self::PER_RICHIESTA) as $blocco) {
                 $consumo['token_cache_'.($primo ? 'scritti' : 'letti')] += $sistema;
                 $consumo['token_input'] += $schema + 100 + $blocco->count() * (200 + self::ESEMPI * 80);
-                $consumo['token_output'] += 500 + $blocco->count() * 150;
+                $consumo['token_output'] += self::MAX_TOKEN; // il tetto, perché conta anche il ragionamento: come la prenotazione
                 $primo = false;
             }
         }
@@ -196,7 +196,7 @@ TESTO;
             'output_config' => ['effort' => 'low', 'format' => ['type' => 'json_schema', 'schema' => self::schema($verso)]],
         ];
 
-        $stima = max(1, self::costo(['token_cache_scritti' => self::token($sistema), 'token_input' => self::token(json_encode($corpo['messages']).json_encode($corpo['output_config'])), 'token_output' => 500 + $blocco->count() * 150]));
+        $stima = max(1, self::costo(['token_cache_scritti' => self::token($sistema), 'token_input' => self::token(json_encode($corpo['messages']).json_encode($corpo['output_config'])), 'token_output' => self::MAX_TOKEN]));
         $mese = now()->format('Y-m'); // lo stesso per prenotare e chiudere, anche a cavallo della mezzanotte di fine mese
         if (! self::riserva($mese, $stima)) {
             return self::fallisce($blocco, 'Raggiunto il tetto di spesa mensile dell’AI ('.Euro::formatta(self::tetto()).' €): lo alza un Amministratore dalle impostazioni.', $esito);
