@@ -31,4 +31,47 @@
             </ul>
         @endif
     </section>
+
+    <section aria-label="Richieste di accesso" id="accesso">
+        <h2>Richieste di accesso</h2>
+        <p class="nota">
+            Per rispondere a chi chiede i propri dati: cerca per nome della controparte (nella descrizione e nella causale dei movimenti, in qualunque ordine, anche tra gli eliminati) ed esporta i suoi movimenti.
+            L’esportazione ha i nomi e le note, va nel registro degli accessi e avvisa gli Amministratori. La richiesta in sé è una procedura dell’associazione: l’app non ha un modulo.
+        </p>
+        <form method="GET" action="{{ route('dati-personali') }}" class="modulo-in-riga">
+            <label>Controparte
+                <input type="search" name="q" value="{{ $q }}" minlength="2" maxlength="100" required>
+            </label>
+            <button type="submit" class="bottone">Cerca</button>
+        </form>
+        @error('q') <p class="errore" role="alert">{{ $message }}</p> @enderror
+
+        @if ($risultati !== null)
+            @if ($risultati->isEmpty())
+                <p class="vuoto">Nessun movimento per «{{ $q }}».</p>
+            @else
+                <p>{{ $risultati->count() }} {{ $risultati->count() === 1 ? 'movimento' : 'movimenti' }} per «{{ $q }}».
+                    <a href="{{ route('dati-personali.csv', ['q' => $q]) }}" class="bottone">Esporta (CSV)</a></p>
+                <div class="tabella-scorrevole">
+                    <table class="tabella">
+                        <thead>
+                            <tr><th scope="col">Data</th><th scope="col">Conto</th><th scope="col">Descrizione</th><th scope="col">Importo</th><th scope="col">La controparte è</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach ($risultati->take(200) as $m)
+                                <tr>
+                                    <td>{{ $m->data->format('d/m/Y') }}</td>
+                                    <td>{{ $m->conto->nome }}</td>
+                                    <td>{{ $m->descrizione }} @if ($m->trashed()) <span class="etichetta">eliminato</span> @endif</td>
+                                    <td>{{ $m->verso === 'uscita' ? '−' : '' }}{{ \App\Euro::formatta($m->importo) }} €</td>
+                                    <td>{{ \App\Models\Movimento::TIPI_CONTROPARTE[$m->tipo_controparte] ?? '—' }}</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+                @if ($risultati->count() > 200) <p class="nota">Qui i primi 200: l’esportazione li ha tutti.</p> @endif
+            @endif
+        @endif
+    </section>
 @endsection

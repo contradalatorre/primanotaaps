@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\DatiPersonali\Accesso;
 use App\Esercizio\Approvazione;
 use App\Esercizio\Deposito;
 use App\Esercizio\Differenze;
@@ -94,6 +95,18 @@ class EsportazioniController extends Controller
         $nome = DatiEsercizio::per($anno)->stato === 'depositato' ? Str::beforeLast($nome, '.csv').'_DatiDiOggi.csv' : $nome;
 
         return $this->scarica($request, Elenchi::csv($elenco), 'text/csv; charset=UTF-8', $nome, ! $senzaNomi, $elenco['righe'] !== []);
+    }
+
+    /**
+     * La richiesta di accesso (#69, #27): i movimenti di una controparte, con i nomi e le note, per l'Amministratore (la rotta ha `gestire_utenti`). È un'esportazione completa come le altre:
+     * registro degli accessi (senza il nome cercato) e avviso agli Amministratori, se ci sono righe. Il nome del file porta l'anno dell'esportazione, come negli altri.
+     */
+    public function accesso(Request $request): Response
+    {
+        $q = $request->validate(['q' => ['required', 'string', 'min:2', 'max:100']])['q'];
+        $elenco = Elenchi::daMovimenti(Accesso::cerca($q), $request->user()->can('note'));
+
+        return $this->scarica($request, Elenchi::csv($elenco), 'text/csv; charset=UTF-8', $this->nome('Accesso', now()->year, 'csv'), true, $elenco['righe'] !== []);
     }
 
     /**

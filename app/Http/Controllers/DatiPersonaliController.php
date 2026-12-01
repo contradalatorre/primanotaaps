@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\DatiPersonali\Accesso;
 use App\DatiPersonali\Anonimizzazione;
 use App\Models\DatiEsercizio;
 use App\Models\Movimento;
@@ -14,8 +15,11 @@ class DatiPersonaliController extends Controller
     public function indice(Request $request)
     {
         $anni = Anonimizzazione::daAnonimizzare();
+        $q = $request->validate(['q' => ['nullable', 'string', 'min:2', 'max:100']])['q'] ?? null;
 
         return view('dati-personali', [
+            'q' => $q,
+            'risultati' => filled($q) ? Accesso::cerca($q) : null,
             'anni' => $anni,
             'movimenti' => collect($anni)->mapWithKeys(fn (int $anno) => [$anno => Movimento::withTrashed()->whereBetween('data', ["$anno-01-01", "$anno-12-31"])->count()]),
             'fatti' => DatiEsercizio::with('anonimizzatoDa:id,name')->whereNotNull('anonimizzato_il')->orderBy('esercizio')->get(),

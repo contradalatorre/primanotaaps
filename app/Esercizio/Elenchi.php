@@ -48,8 +48,13 @@ final class Elenchi
     /** I movimenti dell'esercizio, ogni stato (c'è la colonna), esclusi gli eliminati; i giroconti ci sono, con la loro colonna. */
     public static function movimenti(int $anno, bool $conNote, bool $senzaNomi = false): array
     {
+        return self::daMovimenti(Movimento::with('conto', 'giustificativi')->whereBetween('data', ["$anno-01-01", "$anno-12-31"])->orderBy('data')->orderBy('id')->get(), $conNote, $senzaNomi);
+    }
+
+    /** Le stesse colonne per movimenti scelti da chi chiama (la richiesta di accesso di #69, anche eliminati): da caricare prima `conto` e `giustificativi`. */
+    public static function daMovimenti(EloquentCollection $movimenti, bool $conNote, bool $senzaNomi = false): array
+    {
         $conNote = $conNote && ! $senzaNomi;
-        $movimenti = Movimento::with('conto', 'giustificativi')->whereBetween('data', ["$anno-01-01", "$anno-12-31"])->orderBy('data')->orderBy('id')->get();
         $note = self::note($movimenti, $conNote);
         $giroconti = Movimento::inGiroconto()->whereIn('movimenti.id', $movimenti->modelKeys())->pluck('movimenti.id')->flip();
 
