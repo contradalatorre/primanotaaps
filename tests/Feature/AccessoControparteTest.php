@@ -42,7 +42,7 @@ class AccessoControparteTest extends TestCase
 
     private function cerca(string $q): TestResponse
     {
-        return $this->actingAs($this->admin)->get(route('dati-personali', ['q' => $q]));
+        return $this->actingAs($this->admin)->post(route('dati-personali.cerca'), ['q' => $q]);
     }
 
     public function test_cerca_per_nome_in_qualunque_ordine_senza_badare_a_maiuscole_e_accenti_anche_tra_gli_eliminati(): void
@@ -67,15 +67,15 @@ class AccessoControparteTest extends TestCase
 
     public function test_e_solo_dell_amministratore(): void
     {
-        $this->actingAs($this->utenteCon('Tesoriere'))->get(route('dati-personali', ['q' => 'Bianchi']))->assertForbidden();
-        $this->actingAs($this->utenteCon('Tesoriere'))->get(route('dati-personali.csv', ['q' => 'Bianchi']))->assertForbidden();
+        $this->actingAs($this->utenteCon('Tesoriere'))->post(route('dati-personali.cerca'), ['q' => 'Bianchi'])->assertForbidden();
+        $this->actingAs($this->utenteCon('Tesoriere'))->post(route('dati-personali.csv'), ['q' => 'Bianchi'])->assertForbidden();
     }
 
     public function test_l_esportazione_e_un_csv_con_i_nomi_nel_registro_degli_accessi_e_avvisa_gli_amministratori(): void
     {
         $this->cassa->movimenti()->first()->note()->create(['user_id' => $this->admin->id, 'testo' => 'Anticipato di tasca sua', 'dubbio' => false]);
 
-        $risposta = $this->actingAs($this->admin)->get(route('dati-personali.csv', ['q' => 'bianchi giulia']))->assertOk();
+        $risposta = $this->actingAs($this->admin)->post(route('dati-personali.csv'), ['q' => 'bianchi giulia'])->assertOk();
 
         $this->assertStringContainsString('Accesso_2027_', $risposta->headers->get('Content-Disposition'));
         $righe = array_map(fn (string $r) => str_getcsv($r, ';', '"', ''), explode("\n", trim(substr($risposta->getContent(), 3))));
@@ -90,7 +90,7 @@ class AccessoControparteTest extends TestCase
 
     public function test_il_csv_con_nessuna_riga_non_avvisa_nessuno(): void
     {
-        $this->actingAs($this->admin)->get(route('dati-personali.csv', ['q' => 'Nessuno Qui']))->assertOk();
+        $this->actingAs($this->admin)->post(route('dati-personali.csv'), ['q' => 'Nessuno Qui'])->assertOk();
 
         Mail::assertNothingSent();
     }
