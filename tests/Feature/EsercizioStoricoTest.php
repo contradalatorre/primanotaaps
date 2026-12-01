@@ -36,6 +36,7 @@ class EsercizioStoricoTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        Storage::fake('local'); // le anteprime non restano sul disco vero e il test dell'anteprima sparita non dipende da quello che hanno lasciato gli altri
         $this->travelTo('2026-12-20 09:30');
         $this->tesoriere = $this->utenteCon('Tesoriere');
     }

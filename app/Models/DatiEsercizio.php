@@ -77,10 +77,16 @@ class DatiEsercizio extends Model
         }
     }
 
-    /** Gli esercizi approvati o depositati: le regole non propongono sui loro movimenti. */
-    public static function anniApprovati(): array
+    /** Gli esercizi approvati, depositati o anonimizzati: le regole e la tabella di conversione non propongono sui loro movimenti (#59, #69). */
+    public static function anniSenzaProposte(): array
     {
-        return self::whereIn('stato', ['approvato', 'depositato'])->pluck('esercizio')->map(fn ($anno) => (int) $anno)->all();
+        return self::whereIn('stato', ['approvato', 'depositato'])->orWhereNotNull('anonimizzato_il')->pluck('esercizio')->map(fn ($anno) => (int) $anno)->all();
+    }
+
+    /** Gli esercizi anonimizzati (#69). */
+    public static function anniAnonimizzati(): array
+    {
+        return self::whereNotNull('anonimizzato_il')->pluck('esercizio')->map(fn ($anno) => (int) $anno)->all();
     }
 
     /**

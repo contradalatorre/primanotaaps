@@ -3,8 +3,10 @@
 namespace Tests\Feature;
 
 use App\Classificazione;
+use App\DatiPersonali\Anonimizzazione;
 use App\Models\Conto;
 use App\Models\DatiEsercizio;
+use App\Models\ImportConflitto;
 use App\Models\ImportEstratto;
 use App\Models\Imputazione;
 use App\Models\Movimento;
@@ -13,6 +15,8 @@ use App\Models\Tipologia;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 /**
@@ -30,6 +34,7 @@ class EsercizioAnonimizzatoNonSiScriveTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        Storage::fake('local'); // l'anteprima di un estratto non deve restare sul disco vero
         $this->travelTo('2027-04-20 10:00');
         $this->tesoriere = $this->utenteCon('Tesoriere');
         $this->cassa = Conto::factory()->create(['nome' => 'Cassa contanti', 'aperto_il' => '2026-01-01', 'saldo_iniziale' => 0]);
@@ -79,6 +84,24 @@ class EsercizioAnonimizzatoNonSiScriveTest extends TestCase
         $this->post("/import/{$import->id}/conferma")->assertSessionHasErrors('estratto');
 
         $this->assertSame(0, Movimento::count());
+    }
+
+    public function test_ricaricare_un_estratto_di_un_esercizio_anonimizzato_non_fa_rientrare_i_nomi_nei_conflitti(): void
+    {
+        $banca = Conto::factory()->create(['tipo' => 'banca', 'nome' => 'Conto corrente', 'formato_import' => 'credit_agricole_csv', 'riga_modello_d' => 'depositi', 'aperto_il' => '2026-01-01', 'saldo_iniziale' => 120000]);
+        $csv = file_get_contents(base_path('tests/fixtures/credit-agricole/aprile-2026.csv'));
+        $carica = fn () => $this->actingAs($this->tesoriere)->post("/conti/{$banca->id}/import", ['estratto' => UploadedFile::fake()->createWithContent('aprile.csv', $csv)])->assertSessionHasNoErrors();
+        $carica();
+        $this->post('/import/'.ImportEstratto::latest('id')->firstOrFail()->id.'/conferma')->assertSessionHasNoErrors();
+        $this->travelTo('2037-02-10 10:00');
+        Anonimizzazione::conferma($this->utenteCon('Amministratore'), 2026);
+        $this->assertStringNotContainsString('MARIO', Movimento::where('importo', 2500)->value('descrizione')); // il testo è cambiato: la riga del file non è più «uguale»
+
+        $carica();
+        $this->post('/import/'.ImportEstratto::latest('id')->firstOrFail()->id.'/conferma')->assertSessionHasNoErrors();
+
+        $this->assertSame(0, ImportConflitto::count());
+        $this->assertStringNotContainsString('MARIO', DB::table('import_conflitti')->get()->toJson());
     }
 
     public function test_una_nota_non_si_scrive_ne_si_corregge_su_un_esercizio_anonimizzato(): void
