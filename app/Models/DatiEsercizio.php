@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Permesso;
 use Closure;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -20,7 +21,12 @@ class DatiEsercizio extends Model
 
     protected function casts(): array
     {
-        return ['esercizio' => 'integer', 'dipendenti_medi' => 'integer', 'attivo' => 'integer', 'figurativi_dichiarati' => 'boolean', 'saldi_apertura_il' => 'datetime', 'versione' => 'integer'];
+        return ['esercizio' => 'integer', 'dipendenti_medi' => 'integer', 'attivo' => 'integer', 'figurativi_dichiarati' => 'boolean', 'saldi_apertura_il' => 'datetime', 'versione' => 'integer', 'anonimizzato_il' => 'datetime'];
+    }
+
+    public function anonimizzatoDa(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'anonimizzato_da');
     }
 
     /** I dati dell'esercizio, o quelli di partenza (non salvati) se nessuno li ha ancora scritti. */
