@@ -382,7 +382,7 @@ class SuggerimentiAiTest extends TestCase
 
         Http::assertSent(function (Request $richiesta) {
             $corpo = $richiesta->body();
-            $this->assertStringContainsString('"esempi":[{', $corpo); // gli esempi ci sono
+            $this->assertStringContainsString('"esempi":[{', $richiesta->data()['messages'][0]['content']); // gli esempi ci sono (il corpo ha le virgolette del messaggio con escape)
             $this->assertStringContainsString('[controparte PayPal]', $corpo);
             foreach (['Mario', 'Rossi', 'Giulia', 'Neri'] as $nome) {
                 $this->assertStringNotContainsString($nome, $corpo);
