@@ -34,6 +34,7 @@ final class Note
         $nota = DB::transaction(function () use ($utente, $movimento, $testo, $dubbio, &$nuove) {
             Classificazione::blocca($movimento);
             self::controllaPuoScrivere($utente);
+            DatiEsercizio::controllaNonAnonimizzato([$movimento->data->year], 'testo'); // un esercizio anonimizzato non riceve nomi nuovi (#69)
 
             $fase = DatiEsercizio::per($movimento->data->year)->stato;
             $nota = $movimento->note()->create(['user_id' => $utente->id, 'testo' => $testo, 'dubbio' => $dubbio, 'fase' => $fase === 'aperto' ? null : $fase]);
@@ -57,6 +58,7 @@ final class Note
         DB::transaction(function () use ($utente, $nota, $testo, &$nuove) {
             self::blocca($nota);
             self::controllaAutore($utente, $nota);
+            DatiEsercizio::controllaNonAnonimizzato([$nota->oggetto->data->year], 'testo'); // (#69)
             $prima = $nota->istantanea();
             $nota->forceFill(['testo' => $testo, 'modificata_il' => now()])->save();
             $nuove = self::sincronizzaMenzioni($nota);

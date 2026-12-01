@@ -46,6 +46,7 @@ class DatiEsercizio extends Model
      * movimenti. Lo stato si legge senza bloccare la riga dei dati: `Deposito::deposita` la blocca per prima, poi i conti e i movimenti dell'anno, e il passaggio
      * a depositato si conclude dopo che le scritture in corso sono finite; chi arriva dopo trova lo stato nuovo (la sua prima lettura semplice viene dopo i suoi blocchi).
      * Bloccarla qui prenderebbe i blocchi nell'ordine opposto a `SaldiApertura::inserisci` (dati, poi conti).
+     * Rifiuta anche l'esercizio anonimizzato (`controllaNonAnonimizzato`, #69): è il controllo di tutte le scritture sui movimenti, il nome è rimasto quello di #60.
      *
      * @param  list<int>  $anni  gli esercizi dei movimenti che si scrivono
      *
@@ -53,9 +54,26 @@ class DatiEsercizio extends Model
      */
     public static function controllaNonDepositato(array $anni, string $campo = 'movimento'): void
     {
+        self::controllaNonAnonimizzato($anni, $campo);
         $depositato = self::whereIn('esercizio', array_unique($anni))->where('stato', 'depositato')->orderBy('esercizio')->value('esercizio');
         if ($depositato !== null) {
             throw ValidationException::withMessages([$campo => "L'esercizio $depositato è depositato: i suoi movimenti non si toccano più. Per correggere un errore l'Amministratore lo riapre."]);
+        }
+    }
+
+    /**
+     * Un esercizio anonimizzato (#69, #27) non si scrive più, depositato o no: i suoi nomi sono stati tolti e non devono rientrare. Come `controllaNonDepositato`, senza bloccare la riga.
+     * Le note lo chiamano da sole: dopo il deposito si scrivono ancora (#16, #59).
+     *
+     * @param  list<int>  $anni
+     *
+     * @throws ValidationException sotto `$campo`
+     */
+    public static function controllaNonAnonimizzato(array $anni, string $campo = 'movimento'): void
+    {
+        $anonimizzato = self::whereIn('esercizio', array_unique($anni))->whereNotNull('anonimizzato_il')->orderBy('esercizio')->value('esercizio');
+        if ($anonimizzato !== null) {
+            throw ValidationException::withMessages([$campo => "L'esercizio $anonimizzato è anonimizzato: non si scrive più."]);
         }
     }
 
