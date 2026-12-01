@@ -36,7 +36,7 @@
         <h2>Richieste di accesso</h2>
         <p class="nota">
             Per rispondere a chi chiede i propri dati: cerca per nome della controparte (nella descrizione dei movimenti, in qualunque ordine, anche tra gli eliminati) ed esporta i suoi movimenti.
-            L’esportazione ha i nomi e le note, va nel registro degli accessi e avvisa gli Amministratori. La richiesta in sé è una procedura dell’associazione: l’app non ha un modulo.
+            L’esportazione ha i nomi e le note, va nel registro degli accessi e avvisa gli Amministratori. La ricerca è per parole nella descrizione e può trovare omonimi: ricontrolla a mano il CSV prima di consegnarlo. La richiesta in sé è una procedura dell’associazione: l’app non ha un modulo.
         </p>
         <form method="POST" action="{{ route('dati-personali.cerca') }}" class="modulo-in-riga">
             @csrf
@@ -57,7 +57,6 @@
                     <input type="hidden" name="q" value="{{ $q }}">
                     <button type="submit" class="bottone">Esporta (CSV)</button>
                 </form>
-                <p class="nota">La ricerca è per parole nella descrizione e può trovare omonimi: ricontrolla a mano il CSV prima di consegnarlo.</p>
                 <div class="tabella-scorrevole">
                     <table class="tabella">
                         <thead>

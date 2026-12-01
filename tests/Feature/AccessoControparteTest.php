@@ -61,7 +61,7 @@ class AccessoControparteTest extends TestCase
 
     public function test_senza_ricerca_niente_elenco_e_un_testo_troppo_corto_si_rifiuta(): void
     {
-        $this->actingAs($this->admin)->get(route('dati-personali'))->assertOk()->assertDontSee('Rimborso benzina');
+        $this->actingAs($this->admin)->get(route('dati-personali'))->assertOk()->assertDontSee('Rimborso benzina')->assertSee('omonimi')->assertSee('ricontrolla a mano');
         $this->cerca('a')->assertSessionHasErrors('q');
     }
 
@@ -71,7 +71,7 @@ class AccessoControparteTest extends TestCase
         $this->actingAs($this->admin)->get('/dati-personali/accesso.csv?q=Bianchi')->assertStatus(405);
 
         $this->cerca('Bianchi')->assertOk()
-            ->assertSee('action="'.route('dati-personali.csv').'"', false)->assertDontSee('?q=', false)->assertDontSee('q=Bianchi', false);
+            ->assertSee('action="'.route('dati-personali.csv').'"', false)->assertSee('name="_token"', false)->assertDontSee('?q=', false)->assertDontSee('q=Bianchi', false);
     }
 
     public function test_la_pagina_mostra_e_carica_solo_i_primi_200_e_avvisa_di_ricontrollare_il_csv(): void

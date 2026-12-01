@@ -163,7 +163,7 @@ class AnonimizzazioneEsercizioTest extends TestCase
 
     public function test_il_pulsante_chiede_conferma_perche_non_si_disfa(): void
     {
-        $this->actingAs($this->admin)->get(route('dati-personali'))->assertOk()->assertSee('onsubmit="return confirm(', false)->assertSee('Non si può disfare');
+        $this->actingAs($this->admin)->get(route('dati-personali'))->assertOk()->assertSee('onsubmit="return confirm(\'Anonimizzare l’esercizio 2016?', false);
     }
 
     public function test_non_tocca_gli_altri_esercizi(): void
