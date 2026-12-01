@@ -86,22 +86,37 @@ class EsercizioAnonimizzatoNonSiScriveTest extends TestCase
         $this->assertSame(0, Movimento::count());
     }
 
-    public function test_ricaricare_un_estratto_di_un_esercizio_anonimizzato_non_fa_rientrare_i_nomi_nei_conflitti(): void
+    /** Carica e conferma un estratto, anonimizza il 2026, lo ricarica e lo conferma: i nomi non devono rientrare in `import_conflitti`. */
+    private function ricaricaDopoAnonimizzazione(Conto $conto, string $fixture, string $nome): void
     {
-        $banca = Conto::factory()->create(['tipo' => 'banca', 'nome' => 'Conto corrente', 'formato_import' => 'credit_agricole_csv', 'riga_modello_d' => 'depositi', 'aperto_il' => '2026-01-01', 'saldo_iniziale' => 120000]);
-        $csv = file_get_contents(base_path('tests/fixtures/credit-agricole/aprile-2026.csv'));
-        $carica = fn () => $this->actingAs($this->tesoriere)->post("/conti/{$banca->id}/import", ['estratto' => UploadedFile::fake()->createWithContent('aprile.csv', $csv)])->assertSessionHasNoErrors();
+        $csv = file_get_contents(base_path("tests/fixtures/$fixture"));
+        $carica = fn () => $this->actingAs($this->tesoriere)->post("/conti/{$conto->id}/import", ['estratto' => UploadedFile::fake()->createWithContent('estratto.csv', $csv)])->assertSessionHasNoErrors();
         $carica();
         $this->post('/import/'.ImportEstratto::latest('id')->firstOrFail()->id.'/conferma')->assertSessionHasNoErrors();
         $this->travelTo('2037-02-10 10:00');
         Anonimizzazione::conferma($this->utenteCon('Amministratore'), 2026);
-        $this->assertStringNotContainsString('MARIO', Movimento::where('importo', 2500)->value('descrizione')); // il testo è cambiato: la riga del file non è più «uguale»
+        $this->assertStringNotContainsStringIgnoringCase($nome, Movimento::where('conto_id', $conto->id)->pluck('descrizione')->join('|'), 'il testo è cambiato: la riga del file non è più «uguale»');
 
         $carica();
         $this->post('/import/'.ImportEstratto::latest('id')->firstOrFail()->id.'/conferma')->assertSessionHasNoErrors();
 
         $this->assertSame(0, ImportConflitto::count());
-        $this->assertStringNotContainsString('MARIO', DB::table('import_conflitti')->get()->toJson());
+        $this->assertStringNotContainsStringIgnoringCase($nome, DB::table('import_conflitti')->get()->toJson());
+    }
+
+    public function test_ricaricare_un_estratto_di_un_esercizio_anonimizzato_non_fa_rientrare_i_nomi_nei_conflitti(): void
+    {
+        $banca = Conto::factory()->create(['tipo' => 'banca', 'nome' => 'Conto corrente', 'formato_import' => 'credit_agricole_csv', 'riga_modello_d' => 'depositi', 'aperto_il' => '2026-01-01', 'saldo_iniziale' => 120000]);
+
+        $this->ricaricaDopoAnonimizzazione($banca, 'credit-agricole/aprile-2026.csv', 'MARIO');
+    }
+
+    public function test_vale_anche_per_paypal(): void
+    {
+        $paypal = Conto::factory()->create(['tipo' => 'paypal', 'nome' => 'PayPal', 'formato_import' => 'paypal_csv', 'riga_modello_d' => 'depositi', 'aperto_il' => '2026-01-01', 'saldo_iniziale' => 5000]);
+        $this->utenteCon('Consigliere', [], ['name' => 'Donatrice Finta']); // il dizionario del mascheratore sono gli utenti
+
+        $this->ricaricaDopoAnonimizzazione($paypal, 'paypal/marzo-2026.csv', 'Donatrice');
     }
 
     public function test_una_nota_non_si_scrive_ne_si_corregge_su_un_esercizio_anonimizzato(): void
