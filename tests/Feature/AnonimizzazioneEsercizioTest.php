@@ -150,6 +150,16 @@ class AnonimizzazioneEsercizioTest extends TestCase
         $this->assertSame('Rimborso benzina a [nome]', $this->vecchio->fresh()->descrizione); // i movimenti di un esercizio depositato si anonimizzano comunque
     }
 
+    public function test_la_pagina_propone_l_esercizio_e_dopo_la_conferma_lo_elenca_tra_quelli_anonimizzati(): void
+    {
+        $this->actingAs($this->admin)->get(route('dati-personali'))->assertOk()->assertSee('Anonimizza l’esercizio 2016')->assertSee('2 movimenti')->assertDontSee('Già anonimizzati');
+
+        $this->conferma();
+
+        $this->actingAs($this->admin)->get(route('dati-personali'))->assertOk()->assertDontSee('Anonimizza l’esercizio 2016')
+            ->assertSee('Già anonimizzati')->assertSee('Esercizio 2016: il 10/02/2027 da Anna Verdi');
+    }
+
     public function test_non_tocca_gli_altri_esercizi(): void
     {
         $this->conferma();

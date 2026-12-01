@@ -10,7 +10,7 @@
         <h2>Anonimizzazione</h2>
         <p class="nota">
             Tiene importi e classificazione, lascia la controparte al suo tipo («Socio», «Terzo»), maschera i nomi nelle descrizioni, cancella le note e toglie i nomi dal registro delle modifiche di quei movimenti.
-            Non si può disfare. Le istantanee dei depositi non cambiano: non hanno nomi di persone. Un nome mai visto dal mascheratore, scritto senza una formula bancaria («DA», «A FAVORE DI»…), può restare in chiaro: ricontrolla le descrizioni dopo.
+            Non si può disfare. Le istantanee dei depositi non cambiano: non hanno nomi di persone. Un nome mai visto dal mascheratore, scritto senza una formula bancaria («DA», «A FAVORE DI»…), può restare in chiaro: ricontrolla prima le descrizioni dell’esercizio (un esercizio depositato, dopo, si corregge solo riaprendolo).
         </p>
         @forelse ($anni as $anno)
             <form method="POST" action="{{ route('anonimizzazione.conferma', $anno) }}" class="riga-assegnazione">
