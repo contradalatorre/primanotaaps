@@ -51,6 +51,100 @@ class MascheratoreTest extends TestCase
         yield 'un ente con un luogo' => ['Bonifico da Pro Loco di Siena', 'Bonifico da Pro Loco di Siena'];
         yield 'una persona e un ente' => ['BONIFICO DA ROSSI MARIO E ACME SRL', 'BONIFICO DA [nome] E ACME SRL'];
 
+        // un ente salva il pezzo solo se comincia subito dopo la formula (#93): altrimenti il nome che lo precede si maschera e l'ente resta
+        yield 'un nome prima di un gruppo' => ['ORD: ROSSI MARIO GRUPPO PICCOLI', 'ORD: [nome] GRUPPO PICCOLI'];
+        yield 'un nome prima di un teatro' => ['BONIFICO A FAVORE DI NERI LUCA TEATRO', 'BONIFICO A FAVORE DI [nome] TEATRO'];
+        yield 'un socio della contrada' => ['BONIFICO DA ROSSI MARIO SOCIO CONTRADA', 'BONIFICO DA [nome] SOCIO CONTRADA'];
+        yield 'un nome prima di un comitato' => ['MITT. VERDI ANNA COMITATO FESTA', 'MITT. [nome] COMITATO FESTA'];
+        yield 'un circolo dopo il nome' => ['ORD: NERI LUCA CIRCOLO ARCI', 'ORD: [nome] CIRCOLO ARCI'];
+        yield 'una scuola dopo il nome' => ['Bonifico da Anna Gialli Scuola Primaria', 'Bonifico da [nome] Scuola Primaria'];
+        yield 'un ente subito dopo la formula salva anche il nome' => ['ORD: GRUPPO PICCOLI ROSSI MARIO', 'ORD: GRUPPO PICCOLI ROSSI MARIO'];
+        yield 'una forma societaria vicino alla formula salva il pezzo (aziende e enti passano in chiaro, #27)' => ['ORD: ACME ROSSI SRL', 'ORD: ACME ROSSI SRL'];
+        // una forma societaria in qualunque posizione salva il pezzo, se prima non c'è una parola che chiude il nome (#93, revisione 1)
+        yield 'una azienda di quattro parole' => ['ORD: PASTICCERIA IL DOLCE FORNO SRL', 'ORD: PASTICCERIA IL DOLCE FORNO SRL'];
+        yield 'una azienda con una particella' => ['ORD: LA BOTTEGA DEL PANE SRL', 'ORD: LA BOTTEGA DEL PANE SRL'];
+        yield 'una associazione di quattro parole' => ['ORD: AMICI DEL CUORE ONLUS', 'ORD: AMICI DEL CUORE ONLUS'];
+        yield 'una ditta con un luogo' => ['ORD: FRATELLI ROSSI DI SIENA SRL', 'ORD: FRATELLI ROSSI DI SIENA SRL'];
+        yield 'una forma societaria dopo una parola di causale non salva il nome' => ['ORD: ROSSI MARIO SOCIO ACME SRL', 'ORD: [nome] SOCIO ACME SRL'];
+        // shortcut dichiarato nel mascheratore: un nome seguito dalla forma di un ente (ditta, associazione) resta in chiaro
+        yield 'rischio dichiarato: un nome davanti a un’associazione resta in chiaro' => ['BONIFICO DA ROSSI MARIO AMICI DEL CUORE ONLUS', 'BONIFICO DA ROSSI MARIO AMICI DEL CUORE ONLUS'];
+        yield 'coop in fondo non salva il nome' => ['BONIFICO DA ROSSI MARIO AMICI DEL CUORE COOP', 'BONIFICO DA [nome] COOP'];
+        yield 'un cognome che è anche una festa, per primo' => ['BONIFICO DA FESTA MARIO', 'BONIFICO DA [nome]'];
+        yield 'un cognome che è anche una festa, per secondo' => ['BONIFICO DA MARIO FESTA', 'BONIFICO DA [nome]'];
+        yield 'una azienda nota in maiuscolo' => ['ORD: ENEL ENERGIA BOLLETTA', 'ORD: ENEL ENERGIA BOLLETTA'];
+        yield 'una azienda nota con parentesi' => ['BONIFICO A FAVORE DI PAYPAL (EUROPE)', 'BONIFICO A FAVORE DI PAYPAL (EUROPE)'];
+        yield 'una parola di causale: il palio' => ['BONIFICO DA ROSSI MARIO PALIO 2026', 'BONIFICO DA [nome] PALIO 2026'];
+        yield 'una parola di causale: la bolletta' => ['BONIFICO A FAVORE DI NERI LUCA BOLLETTA GAS', 'BONIFICO A FAVORE DI [nome] BOLLETTA GAS'];
+
+        // una parola di causale o un cognome che è una parola di causale subito dopo la formula non salva il nome che segue (#93, revisione)
+        yield 'una causale prima del nome' => ['ORD: SOCIO ROSSI MARIO', 'ORD: SOCIO [nome]'];
+        yield 'per prima del nome' => ['ORD: PER ROSSI MARIO', 'ORD: PER [nome]'];
+        yield 'un cognome che è una parola di causale, per primo' => ['BONIFICO DA CENA LUCA', 'BONIFICO DA CENA [nome]'];
+        yield 'due causali prima del nome' => ['A FAVORE DI QUOTA SOCIO ROSSI MARIO', 'A FAVORE DI QUOTA SOCIO [nome]'];
+        yield 'solo causali dopo la formula' => ['ORD: SOCIO CONTRADA', 'ORD: SOCIO CONTRADA'];
+        yield 'cognome doppio col trattino' => ['ORD: ROSSI-VERDI MARIA', 'ORD: [nome]'];
+        yield 'due persone con il trattino' => ['MITT. ROSSI MARIO - BIANCHI LUCA', 'MITT. [nome] - [nome]'];
+
+        // più persone, anche con virgola o barra, e nomi lunghi (#93)
+        yield 'due persone con la virgola' => ['MITT. ROSSI MARIO, VERDI ANNA', 'MITT. [nome], [nome]'];
+        yield 'due persone con la barra' => ['ORD: ROSSI MARIO/BIANCHI LUCA', 'ORD: [nome]/[nome]'];
+        yield 'due persone con la barra e spazi' => ['ORD: ROSSI MARIO / NERI LUCA SALDO QUOTA', 'ORD: [nome] / [nome] SALDO QUOTA'];
+        yield 'una virgola prima di una causale' => ['ORD: ROSSI MARIO, QUOTA SOCIALE', 'ORD: [nome], QUOTA SOCIALE'];
+        yield 'sei parole di nome' => ['ORD: ROSSI MARIA LUISA ANNA GRAZIA CHIARA SALDO', 'ORD: [nome] SALDO'];
+        yield 'otto parole di nome' => ['ORD: ROSSI MARIA LUISA ANNA GRAZIA CHIARA GIULIA ELENA', 'ORD: [nome]'];
+
+        // i titoli con il punto non spezzano la persona (#93, revisione 1)
+        yield 'titolo: SIG.' => ['ORD: SIG. ROSSI MARIO', 'ORD: SIG. [nome]'];
+        yield 'titolo: SIG.RA' => ['ORD: SIG.RA ROSSI MARIA', 'ORD: SIG.RA [nome]'];
+        yield 'titolo: DOTT.' => ['ORD: DOTT. ROSSI MARIO', 'ORD: DOTT. [nome]'];
+        yield 'titolo: DOTT.SSA' => ['ORD: DOTT.SSA ROSSI MARIA', 'ORD: DOTT.SSA [nome]'];
+        yield 'titolo: AVV.' => ['MITT. AVV. NERI LUCA', 'MITT. AVV. [nome]'];
+        yield 'titolo: ING.' => ['ORD: ING. NERI LUCA SALDO QUOTA', 'ORD: ING. [nome] SALDO QUOTA'];
+        yield 'titolo: GEOM.' => ['ORD: GEOM. NERI LUCA', 'ORD: GEOM. [nome]'];
+        yield 'titolo: RAG.' => ['ORD: RAG. NERI LUCA', 'ORD: RAG. [nome]'];
+        yield 'titolo: Prof. in minuscolo e senza spazio' => ['Bonifico da Prof.Neri Luca', 'Bonifico da Prof.[nome]'];
+        yield 'titolo: sulla seconda persona' => ['ORD: ROSSI MARIO E DOTT. BIANCHI LUCA', 'ORD: [nome] E DOTT. [nome]'];
+        yield 'un titolo senza punto è una parola come le altre' => ['ORD: SIG ROSSI MARIO', 'ORD: [nome]'];
+
+        // altri separatori e formule (#93, revisione 1)
+        yield 'due persone con il punto e virgola' => ['ORD: ROSSI MARIO; BIANCHI LUCA', 'ORD: [nome]; [nome]'];
+        yield 'un campo con una formula dopo il punto e virgola' => ['ORD: ROSSI MARIO;BENEF: BIANCHI LUCA', 'ORD: [nome];BENEF: [nome]'];
+        yield 'un campo con un’etichetta qualunque dopo il punto e virgola' => ['ORD: ROSSI MARIO;DATA VALUTA: 28/04', 'ORD: [nome];DATA VALUTA: 28/04'];
+        yield 'un campo con un’etichetta di una parola' => ['ORD: ROSSI MARIO;INFO: SALDO', 'ORD: [nome];INFO: SALDO'];
+        yield 'una causale prima di una ditta' => ['ORD: QUOTA ACME SRL', 'ORD: QUOTA ACME SRL'];
+        yield 'due persone con il trattino lungo' => ['ORD: ROSSI MARIO – BIANCHI LUCA', 'ORD: [nome] – [nome]'];
+        yield 'due persone con E/O' => ['ORD: ROSSI MARIO E/O BIANCHI LUCA', 'ORD: [nome] E/O [nome]'];
+        yield 'PER CONTO DI come formula' => ['BONIFICO PER CONTO DI VERDI ANNA', 'BONIFICO PER CONTO DI [nome]'];
+        yield 'PER CONTO DI dopo un nome' => ['ORD: ROSSI MARIO PER CONTO DI VERDI ANNA', 'ORD: [nome] PER CONTO DI [nome]'];
+        yield 'ORD. senza spazio' => ['ORD.ROSSI MARIO', 'ORD.[nome]'];
+        yield 'MITT. senza spazio' => ['MITT.ROSSI MARIO SALDO', 'MITT.[nome] SALDO'];
+
+        // revisione 2 (#93): l'etichetta con i due punti ferma una persona solo subito dopo il punto e virgola
+        yield 'seconda persona e CRO: con E' => ['ORD: ROSSI MARIO E BIANCHI LUCA CRO: 123', 'ORD: [nome] E [nome] CRO: 123'];
+        yield 'seconda persona e TRN: con la virgola' => ['ORD: ROSSI MARIO, BIANCHI LUCA TRN: 0123', 'ORD: [nome], [nome] TRN: 0123'];
+        yield 'seconda persona e RIF: con la barra' => ['ORD: ROSSI MARIO/BIANCHI LUCA RIF: 77', 'ORD: [nome]/[nome] RIF: 77'];
+        yield 'seconda persona e CAUSALE:' => ['BONIFICO DA ROSSI MARIO E BIANCHI ANNA CAUSALE: QUOTA', 'BONIFICO DA [nome] E [nome] CAUSALE: QUOTA'];
+        yield 'seconda persona con particella e i due punti' => ['ORD: ROSSI MARIO E DE LUCA ANNA: SALDO', 'ORD: [nome] E [nome]: SALDO'];
+        yield 'etichetta dopo il punto e virgola con lo spazio' => ['ORD: ROSSI MARIO; DATA VALUTA: 28/04', 'ORD: [nome]; DATA VALUTA: 28/04'];
+
+        // revisione 2 (#93): parole di prestazione chiudono il nome
+        yield 'NOLEGGIO dopo il nome' => ['ORD: ROSSI MARIO NOLEGGIO ACME SRL', 'ORD: [nome] NOLEGGIO ACME SRL'];
+        yield 'SERVIZIO dopo il nome' => ['ORD: ROSSI MARIO SERVIZIO ACME SRL', 'ORD: [nome] SERVIZIO ACME SRL'];
+        yield 'LAVORI dopo il nome' => ['ORD: ROSSI MARIO LAVORI ACME SRL', 'ORD: [nome] LAVORI ACME SRL'];
+
+        // revisione 2 (#93): ORD. nel senso di ordine, TERZI
+        yield 'ORD.N. è un ordine' => ['SALDO ORD.N.123 ACME', 'SALDO ORD.N.123 ACME'];
+        yield 'RIF. ORD.N. è un ordine' => ['RIF. ORD.N. 4521 FORNITURA', 'RIF. ORD.N. 4521 FORNITURA'];
+        yield 'ORD.ACQUISTO è un ordine' => ['PAGAMENTO ORD.ACQUISTO MATERIALE EDILE', 'PAGAMENTO ORD.ACQUISTO MATERIALE EDILE'];
+        yield 'ORD.NR è un ordine' => ['ORD.NR.55 SALDO', 'ORD.NR.55 SALDO'];
+        yield 'PER CONTO DI TERZI' => ['BONIFICO PER CONTO DI TERZI', 'BONIFICO PER CONTO DI TERZI'];
+
+        // rischi dichiarati con uno shortcut nel mascheratore: restano in chiaro
+        yield 'rischio dichiarato: una causale prima di una seconda persona' => ['ORD: ROSSI MARIO / QUOTA ROSSI ANNA', 'ORD: [nome] / QUOTA ROSSI ANNA'];
+        yield 'rischio dichiarato: una parola di prestazione fuori elenco, prima di una ditta' => ['ORD: ROSSI MARIO IMPIANTO ACME SRL', 'ORD: ROSSI MARIO IMPIANTO ACME SRL'];
+        yield 'rischio dichiarato: il più' => ['ORD: ROSSI MARIO + BIANCHI LUCA', 'ORD: [nome] + BIANCHI LUCA'];
+        yield 'rischio dichiarato: un numero prima del nome' => ['ORD: SOCIO 2026 ROSSI MARIO', 'ORD: SOCIO 2026 ROSSI MARIO'];
+
         // il «da» nudo non è una formula: aziende e parole comuni restano (#65, revisione)
         yield 'POS da un’azienda' => ['PAGAMENTO POS DA AMAZON EU', 'PAGAMENTO POS DA AMAZON EU'];
         yield 'prelievo' => ['PRELIEVO DA ATM', 'PRELIEVO DA ATM'];
@@ -94,6 +188,13 @@ class MascheratoreTest extends TestCase
         $this->assertSame($atteso, (new Mascheratore(self::NOMI))->maschera($testo));
     }
 
+    /** La migrazione (#93) riapplica il mascheratore a testi già mascherati: il risultato non deve cambiare. */
+    #[DataProvider('casi')]
+    public function test_maschera_il_gia_mascherato_non_cambia_niente(string $testo, string $atteso): void
+    {
+        $this->assertSame($atteso, (new Mascheratore(self::NOMI))->maschera($atteso));
+    }
+
     public function test_senza_dizionario_restano_formule_e_dati_fissi(): void
     {
         $m = new Mascheratore;
@@ -108,6 +209,10 @@ class MascheratoreTest extends TestCase
         $una = $m->maschera('BONIFICO DA ROSSI MARIO E BIANCHI LUCA tel 333 1234567 Giulia Bianchi x@example.org');
 
         $this->assertSame($una, $m->maschera($una));
+
+        $due = $m->maschera('ORD: ROSSI MARIO/BIANCHI LUCA, VERDI ANNA GRUPPO PICCOLI SOCIO CONTRADA');
+        $this->assertSame('ORD: [nome]/[nome], [nome] GRUPPO PICCOLI SOCIO CONTRADA', $due);
+        $this->assertSame($due, $m->maschera($due));
     }
 
     public function test_un_nome_con_caratteri_speciali_nel_dizionario_non_rompe_la_ricerca(): void
