@@ -152,7 +152,11 @@ TESTO;
         }
     }
 
-    /** Il blocco dell'import dei movimenti (o del movimento, se non viene da un import). Dura al più quanto tutte le chiamate di una richiesta, se il processo muore a metà. */
+    /**
+     * Il blocco dell'import dei movimenti (o del movimento, se non viene da un import). Dura al più quanto tutte le chiamate di una richiesta, se il processo muore a metà.
+     *
+     * @param  Collection<int, Movimento>  $movimenti
+     */
     public static function blocco(Collection $movimenti): Lock
     {
         $primo = $movimenti->first();
@@ -160,6 +164,10 @@ TESTO;
         return Cache::lock('suggerimenti-ai:'.($primo?->import_estratto_id ? 'import-'.$primo->import_estratto_id : 'movimento-'.$primo?->id), 15 * 60);
     }
 
+    /**
+     * @param  Collection<int, Movimento>  $movimenti
+     * @return array{proposti: int, errori: int, restanti: int, errore: ?string}
+     */
     private static function chiediSenzaBlocco(User $utente, Collection $movimenti): array
     {
         $candidati = self::candidati($movimenti);
