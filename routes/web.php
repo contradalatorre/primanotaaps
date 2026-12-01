@@ -289,7 +289,9 @@ Route::middleware(['auth', VerificaAccountGoogle::class, ProvaMiddleware::class]
     // la conferma è un'azione delicata: `password.confirm:riautentica` per intero.
     Route::middleware('can:gestire_utenti')->group(function () {
         Route::get('/dati-personali', [DatiPersonaliController::class, 'indice'])->name('dati-personali');
-        Route::get('/dati-personali/accesso.csv', [EsportazioniController::class, 'accesso'])->middleware('throttle:30,1')->name('dati-personali.csv');
+        // Il nome cercato viaggia nel corpo di una POST, non nell'indirizzo (log del web server, cronologia del browser).
+        Route::post('/dati-personali/cerca', [DatiPersonaliController::class, 'cerca'])->name('dati-personali.cerca');
+        Route::post('/dati-personali/accesso.csv', [EsportazioniController::class, 'accesso'])->middleware('throttle:30,1')->name('dati-personali.csv');
         Route::post('/esercizi/{anno}/anonimizzazione', [DatiPersonaliController::class, 'anonimizza'])->where('anno', '[1-9][0-9]{3}')->middleware('password.confirm:riautentica')->name('anonimizzazione.conferma');
     });
 

@@ -65,6 +65,29 @@ class AccessoControparteTest extends TestCase
         $this->cerca('a')->assertSessionHasErrors('q');
     }
 
+    public function test_il_nome_cercato_non_viaggia_nell_indirizzo(): void
+    {
+        $this->actingAs($this->admin)->get(route('dati-personali', ['q' => 'Bianchi']))->assertOk()->assertDontSee('Rimborso benzina'); // un `?q=` non cerca più
+        $this->actingAs($this->admin)->get('/dati-personali/accesso.csv?q=Bianchi')->assertStatus(405);
+
+        $this->cerca('Bianchi')->assertOk()
+            ->assertSee('action="'.route('dati-personali.csv').'"', false)->assertDontSee('?q=', false)->assertDontSee('q=Bianchi', false);
+    }
+
+    public function test_la_pagina_mostra_e_carica_solo_i_primi_200_e_avvisa_di_ricontrollare_il_csv(): void
+    {
+        Movimento::factory()->count(206)->create(['conto_id' => $this->cassa->id, 'descrizione' => 'Pagato a Zeta Rossi', 'inserito_da' => $this->admin->id]);
+        $caricati = 0;
+        Movimento::retrieved(function () use (&$caricati) {
+            $caricati++;
+        });
+
+        $risposta = $this->cerca('Zeta Rossi')->assertOk()->assertSee('206 movimenti')->assertSee('i primi 200')->assertSee('ricontrolla a mano')->assertSee('omonimi');
+
+        $this->assertLessThanOrEqual(200, $caricati);
+        $this->assertSame(200, substr_count($risposta->getContent(), 'Pagato a Zeta Rossi'));
+    }
+
     public function test_e_solo_dell_amministratore(): void
     {
         $this->actingAs($this->utenteCon('Tesoriere'))->post(route('dati-personali.cerca'), ['q' => 'Bianchi'])->assertForbidden();

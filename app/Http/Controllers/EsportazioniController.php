@@ -104,7 +104,7 @@ class EsportazioniController extends Controller
     public function accesso(Request $request): Response
     {
         $q = $request->validate(['q' => ['required', 'string', 'min:2', 'max:100']])['q'];
-        $elenco = Elenchi::daMovimenti(Accesso::cerca($q), $request->user()->can('note'));
+        $elenco = Elenchi::daMovimenti(Accesso::cerca($q)->with('conto', 'giustificativi')->get(), $request->user()->can('note'));
 
         return $this->scarica($request, Elenchi::csv($elenco), 'text/csv; charset=UTF-8', $this->nome('Accesso', now()->year, 'csv'), true, $elenco['righe'] !== []);
     }

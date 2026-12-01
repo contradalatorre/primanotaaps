@@ -13,7 +13,7 @@
             Non si può disfare. Le istantanee dei depositi non cambiano: non hanno nomi di persone. Un nome mai visto dal mascheratore, scritto senza una formula bancaria («DA», «A FAVORE DI»…), può restare in chiaro: ricontrolla prima le descrizioni dell’esercizio (un esercizio depositato, dopo, si corregge solo riaprendolo).
         </p>
         @forelse ($anni as $anno)
-            <form method="POST" action="{{ route('anonimizzazione.conferma', $anno) }}" class="riga-assegnazione">
+            <form method="POST" action="{{ route('anonimizzazione.conferma', $anno) }}" class="riga-assegnazione" onsubmit="return confirm('Anonimizzare l’esercizio {{ $anno }}? Non si può disfare.')">
                 @csrf
                 <span><strong>Esercizio {{ $anno }}</strong> · {{ $movimenti[$anno] }} movimenti</span>
                 <button type="submit" class="bottone">Anonimizza l’esercizio {{ $anno }}</button>
@@ -38,7 +38,8 @@
             Per rispondere a chi chiede i propri dati: cerca per nome della controparte (nella descrizione dei movimenti, in qualunque ordine, anche tra gli eliminati) ed esporta i suoi movimenti.
             L’esportazione ha i nomi e le note, va nel registro degli accessi e avvisa gli Amministratori. La richiesta in sé è una procedura dell’associazione: l’app non ha un modulo.
         </p>
-        <form method="GET" action="{{ route('dati-personali') }}" class="modulo-in-riga">
+        <form method="POST" action="{{ route('dati-personali.cerca') }}" class="modulo-in-riga">
+            @csrf
             <label>Controparte
                 <input type="search" name="q" value="{{ $q }}" minlength="2" maxlength="100" required>
             </label>
@@ -50,15 +51,20 @@
             @if ($risultati->isEmpty())
                 <p class="vuoto">Nessun movimento per «{{ $q }}».</p>
             @else
-                <p>{{ $risultati->count() }} {{ $risultati->count() === 1 ? 'movimento' : 'movimenti' }} per «{{ $q }}».
-                    <a href="{{ route('dati-personali.csv', ['q' => $q]) }}" class="bottone">Esporta (CSV)</a></p>
+                <p>{{ $totale }} {{ $totale === 1 ? 'movimento' : 'movimenti' }} per «{{ $q }}».</p>
+                <form method="POST" action="{{ route('dati-personali.csv') }}">
+                    @csrf
+                    <input type="hidden" name="q" value="{{ $q }}">
+                    <button type="submit" class="bottone">Esporta (CSV)</button>
+                </form>
+                <p class="nota">La ricerca è per parole nella descrizione e può trovare omonimi: ricontrolla a mano il CSV prima di consegnarlo.</p>
                 <div class="tabella-scorrevole">
                     <table class="tabella">
                         <thead>
                             <tr><th scope="col">Data</th><th scope="col">Conto</th><th scope="col">Descrizione</th><th scope="col">Importo</th><th scope="col">La controparte è</th></tr>
                         </thead>
                         <tbody>
-                            @foreach ($risultati->take(200) as $m)
+                            @foreach ($risultati as $m)
                                 <tr>
                                     <td>{{ $m->data->format('d/m/Y') }}</td>
                                     <td>{{ $m->conto->nome }}</td>
@@ -70,7 +76,7 @@
                         </tbody>
                     </table>
                 </div>
-                @if ($risultati->count() > 200) <p class="nota">Qui i primi 200: l’esportazione li ha tutti.</p> @endif
+                @if ($totale > $risultati->count()) <p class="nota">Qui i primi {{ $risultati->count() }}: l’esportazione li ha tutti.</p> @endif
             @endif
         @endif
     </section>
