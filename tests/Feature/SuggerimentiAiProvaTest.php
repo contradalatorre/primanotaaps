@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Models\Conto;
 use App\Models\ImportEstratto;
 use App\Models\ImpostazioniAssociazione;
-use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;

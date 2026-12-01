@@ -10,9 +10,9 @@ use App\Models\Movimento;
 use App\Models\Tipologia;
 use App\Models\User;
 use App\Onboarding\Prova;
+use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
-use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -135,7 +135,7 @@ TESTO;
      * Chiede e salva i suggerimenti. Non lancia per un errore dell'AI: lo scrive nei movimenti.
      *
      * @param  Collection<int, Movimento>  $movimenti  quelli tra cui scegliere i candidati
-     * @return array{proposti: int, errori: int, restanti: int, errore: ?string, in_corso?: true}  `in_corso`: un'altra richiesta sullo stesso import sta già lavorando, e questa non fa nulla
+     * @return array{proposti: int, errori: int, restanti: int, errore: ?string, in_corso?: true} `in_corso`: un'altra richiesta sullo stesso import sta già lavorando, e questa non fa nulla
      */
     public static function chiedi(User $utente, Collection $movimenti): array
     {
