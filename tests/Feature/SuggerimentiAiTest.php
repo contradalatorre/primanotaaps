@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Classificazione;
 use App\Models\Conto;
+use App\Models\ImpostazioniAssociazione;
 use App\Models\ImportEstratto;
 use App\Models\Iniziativa;
 use App\Models\ManualeSezione;
@@ -11,10 +12,13 @@ use App\Models\Movimento;
 use App\Models\Tipologia;
 use App\Models\User;
 use App\Note;
+use App\Regole;
 use App\SuggerimentiAi;
 use GuzzleHttp\Promise\PromiseInterface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -278,5 +282,82 @@ class SuggerimentiAiTest extends TestCase
         $this->assertSame($this->tesoriere->id, $movimento->proposto_da);
         $this->assertSame('Affitti e noleggi', $movimento->imputazioni->sole()->tipologia->nome);
         $this->assertNull($movimento->proposta_ai);
+    }
+
+    public function test_le_proposte_dell_ai_non_sono_pronte_e_si_confermano_una_per_una(): void
+    {
+        $this->httpDaCapo(['api.anthropic.com/*' => $this->risposta([$this->suggerimento(1), $this->suggerimento(2)])]);
+        $a = $this->movimento('Bolletta della luce maggio');
+        $b = $this->movimento('Bolletta del gas maggio');
+        $this->chiedi();
+
+        $this->actingAs($this->tesoriere)->get(route('import.revisione', $this->import))
+            ->assertSee('data-passo="pronte" data-conteggio="0"', false)->assertSee('data-passo="decidere" data-conteggio="2"', false)
+            ->assertSeeText('AI: È una bolletta di energia elettrica, manuale § 1, confidenza media');
+        $versioni = fn (Movimento ...$movimenti) => collect($movimenti)->mapWithKeys(fn (Movimento $m) => [$m->id => Classificazione::versione($m->refresh())])->all();
+
+        $this->actingAs($this->tesoriere)->post(route('import.revisione.conferma', $this->import), ['movimenti' => $versioni($a, $b)])->assertSessionHasErrors('conferma');
+        $this->assertSame(['proposto', 'proposto'], [$a->refresh()->stato, $b->refresh()->stato]);
+
+        $this->actingAs($this->tesoriere)->post(route('import.revisione.conferma', $this->import), ['movimenti' => $versioni($a)])->assertSessionHasNoErrors();
+        $this->assertSame('confermato', $a->refresh()->stato);
+    }
+
+    public function test_una_regola_nuova_non_toglie_la_proposta_dell_ai_e_una_scelta_a_mano_la_sostituisce(): void
+    {
+        $this->httpDaCapo(['api.anthropic.com/*' => $this->risposta([$this->suggerimento(1)])]);
+        $movimento = $this->movimento('Bolletta della luce maggio');
+        $this->chiedi();
+        $utenze = Tipologia::where('nome', 'Utenze')->value('id');
+        $carnevale = Iniziativa::where('nome', 'Carnevale')->value('id');
+
+        Regole::salva($this->tesoriere, null, ['nome' => 'Luce', 'testo' => 'luce', 'tipologia_id' => $utenze, 'iniziativa_id' => $carnevale]);
+        $movimento->refresh();
+        $this->assertNotNull($movimento->proposta_ai);
+        $this->assertNull($movimento->regola_id);
+
+        Classificazione::salva($this->tesoriere, $movimento, null, [['tipologia_id' => $utenze, 'iniziativa_id' => $carnevale]]);
+        $movimento->refresh();
+        $this->assertNull($movimento->proposta_ai);
+        $this->assertSame($this->tesoriere->id, $movimento->proposto_da);
+    }
+
+    public function test_l_automatismo_e_spento_di_serie_e_lo_accende_solo_chi_gestisce_le_impostazioni(): void
+    {
+        $this->assertFalse(SuggerimentiAi::automatica());
+        $this->assertSame(500, SuggerimentiAi::tetto());
+        $dati = ['dal_esercizio' => 2026, 'denominazione' => 'Contrada La Torre APS', 'ai_automatico' => '1', 'ai_tetto_mensile' => '12,50'];
+
+        $this->actingAs($this->tesoriere)->put('/impostazioni', $dati)->assertForbidden();
+        $this->assertFalse(SuggerimentiAi::automatica());
+
+        $admin = $this->utenteCon('Amministratore');
+        $this->actingAs($admin)->put('/impostazioni', $dati)->assertSessionHasNoErrors();
+        $this->assertTrue(SuggerimentiAi::automatica());
+        $this->assertSame(1250, SuggerimentiAi::tetto());
+        $this->actingAs($admin)->get('/impostazioni')->assertSeeText('12,50');
+        $this->actingAs($admin)->put('/impostazioni', ['ai_tetto_mensile' => 'tanto'] + $dati)->assertSessionHasErrors('ai_tetto_mensile');
+    }
+
+    public function test_con_l_automatismo_acceso_l_import_chiede_da_solo_e_spento_no(): void
+    {
+        Storage::fake('local');
+        $this->httpDaCapo(['api.anthropic.com/*' => $this->risposta([$this->suggerimento(1)])]);
+        $conto = Conto::factory()->create(['tipo' => 'banca', 'nome' => 'Conto corrente 2', 'formato_import' => 'credit_agricole_csv', 'riga_modello_d' => 'depositi', 'aperto_il' => '2026-01-01', 'saldo_iniziale' => 120000]);
+        $importa = function () use ($conto) {
+            $this->actingAs($this->tesoriere)->post('/conti/'.$conto->id.'/import', ['estratto' => UploadedFile::fake()->createWithContent('e.csv', file_get_contents(base_path('tests/fixtures/credit-agricole/aprile-2026.csv')))]);
+            $this->actingAs($this->tesoriere)->post('/import/'.ImportEstratto::latest('id')->first()->id.'/conferma')->assertRedirect();
+        };
+
+        $importa();
+        Http::assertNothingSent();
+
+        $conto->movimenti()->forceDelete();
+        ImportEstratto::where('conto_id', $conto->id)->delete();
+        ImpostazioniAssociazione::where('dal_esercizio', 2026)->update(['ai_automatico' => true]);
+        $importa();
+
+        Http::assertSent(fn (Request $r) => str_contains($r->url(), 'api.anthropic.com'));
+        $this->assertGreaterThan(0, Movimento::whereNotNull('proposta_ai')->count());
     }
 }

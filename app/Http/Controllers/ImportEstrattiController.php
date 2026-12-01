@@ -18,6 +18,7 @@ use App\Models\RegistroModifica;
 use App\Models\User;
 use App\Onboarding\Prova;
 use App\Regole;
+use App\SuggerimentiAi;
 use Carbon\CarbonInterface;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -178,6 +179,8 @@ class ImportEstrattiController extends Controller
         if ($esito) {
             Storage::disk('local')->delete($esito[1]);
             $import = $esito[0];
+            // L'automatismo dell'AI (#66, spento di serie): dopo l'import e fuori dalla sua transazione, e mai in modo da farlo fallire.
+            SuggerimentiAi::dopoUnImport($request->user(), $import->movimenti()->orderBy('id')->get());
         }
 
         return redirect()->route('import.mostra', $import)->with('ok', $esito

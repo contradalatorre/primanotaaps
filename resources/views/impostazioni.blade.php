@@ -16,6 +16,13 @@
         <label>Numero RUNTS <input type="text" name="numero_runts" maxlength="255" value="{{ old('numero_runts', $attuale?->numero_runts) }}"></label>
         <label class="spunta"><input type="checkbox" name="affiliazione_rete" value="1" @checked(old('affiliazione_rete', $attuale?->affiliazione_rete))> <span>Affiliata a una rete nazionale con finalità assistenziali riconosciute (art. 85 c. 4 CTS)</span></label>
         <label>Un test è «vicino alla soglia» oltre il (% del limite) <input type="number" name="soglia_vicino" min="1" max="99" value="{{ old('soglia_vicino', $attuale?->soglia_vicino ?? \App\Esercizio\Verifiche::SOGLIA_VICINO_DI_PARTENZA) }}"></label>
+        <fieldset>
+            <legend>Suggerimenti dell’AI</legend>
+            <label class="spunta"><input type="checkbox" name="ai_automatico" value="1" @checked(old('ai_automatico', $attuale?->ai_automatico))> <span>Chiedi i suggerimenti all’AI da sola dopo ogni import (spenta di serie: di solito si chiede dalla revisione, dopo aver letto il costo)</span></label>
+            <label>Tetto di spesa mensile (€) <input type="text" inputmode="decimal" name="ai_tetto_mensile" value="{{ old('ai_tetto_mensile', \App\Euro::formatta($attuale?->ai_tetto_mensile ?? \App\SuggerimentiAi::tetto())) }}"></label>
+            @error('ai_tetto_mensile') <p class="avviso" role="alert">{{ $message }}</p> @enderror
+            <p class="nota">Speso questo mese: {{ \App\Euro::formatta(\App\SuggerimentiAi::spesoNelMese()) }} €. Raggiunto il tetto, l’AI non si chiama più fino al mese dopo; regole, storico e revisione continuano a funzionare.</p>
+        </fieldset>
         <button type="submit" class="bottone">Salva</button>
     </form>
 
@@ -30,6 +37,7 @@
                     <div><dt>Numero RUNTS</dt><dd>{{ $riga->numero_runts ?? 'da inserire' }}</dd></div>
                     <div><dt>Affiliazione a una rete nazionale</dt><dd>{{ $riga->affiliazione_rete ? 'sì' : 'no' }}</dd></div>
                     <div><dt>«Vicino alla soglia» oltre il</dt><dd>{{ $riga->soglia_vicino }}% del limite</dd></div>
+                    <div><dt>AI dopo ogni import</dt><dd>{{ $riga->ai_automatico ? 'accesa' : 'spenta' }}, tetto di {{ \App\Euro::formatta($riga->ai_tetto_mensile) }} € al mese</dd></div>
                 </dl>
             </li>
         @endforeach
