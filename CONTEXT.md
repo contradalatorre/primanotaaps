@@ -285,7 +285,7 @@ _Avoid_: badge, trofeo
 ### Dati personali
 
 **Anonimizzazione**:
-La rimozione dei dati personali da un esercizio dieci anni dopo la sua fine, che ne tiene importi e classificazione e sostituisce le persone con il loro tipo ("Socio", "Privato"); la propone l'app e la conferma l'Amministratore.
+La rimozione dei dati personali da un esercizio dieci anni dopo la sua fine, che ne tiene importi e classificazione e sostituisce le persone con il loro tipo ("Socio", "Privato"); la propone l'app e la conferma l'Amministratore. La conferma va nel registro delle modifiche, che per quei movimenti perde i nomi (l'unica eccezione alla sola aggiunta); anche un esercizio depositato si anonimizza, ma la sua istantanea del deposito no, perché non ha nomi di controparti (solo «predisposto da», #70).
 _Avoid_: cancellazione, pulizia, scadenza
 
 **Registro delle modifiche**:
