@@ -110,6 +110,10 @@ TESTO;
             'area_a_2bis' => $test['catena']['areaA']['esito'],
             'ente' => $test['catena']['ente']['esito'],
             'forfettario' => $test['catena']['forfettario']['esito'],
+            // Le soglie degli artt. 13, 30 e 31 (sull'esercizio precedente): per #17 sono tra i test, e un esito vicino o non rispettato basta a chiedere il parere.
+            'art13' => $test['soglie']['art13']['esito'],
+            'art30' => $test['soglie']['art30']['esito'],
+            'art31' => $test['soglie']['art31']['esito'],
         ];
     }
 
@@ -262,6 +266,12 @@ TESTO;
                 'senza_natura' => $e['senzaNatura'], 'figurativi_non_dichiarati' => $e['datoMancante'],
             ],
             'forfettario' => ['esito' => $f['esito'], 'ricavi' => $f['ricavi'], 'soglia' => $f['soglia'], 'margine' => $f['margine']],
+            'soglie_artt_13_30_31' => [
+                'esercizio_misurato' => $test['soglie']['riferimento'],
+                'art13' => ['esito' => $test['soglie']['art13']['esito'], 'soglia' => $test['soglie']['art13']['soglia'], 'margine' => $test['soglie']['art13']['margine']],
+                'art30' => ['esito' => $test['soglie']['art30']['esito'], 'superati' => $test['soglie']['art30']['superati'], 'consecutivi' => $test['soglie']['art30']['consecutivi']],
+                'art31' => ['esito' => $test['soglie']['art31']['esito'], 'superati' => $test['soglie']['art31']['superati'], 'consecutivi' => $test['soglie']['art31']['consecutivi']],
+            ],
         ];
     }
 
@@ -289,7 +299,6 @@ TESTO;
     {
         return Forzature::dell($anno)->map(fn ($i) => [
             'importo' => $i->importo, 'tipologia' => $i->tipologia?->nome, 'commerciale' => (bool) $i->natura_forzata, 'descrizione' => SuggerimentiAi::descrizione($i->movimento, $mascheratore),
-            'motivazione' => $mascheratore->maschera((string) $i->forzatura_motivazione),
         ])->all();
     }
 
@@ -353,10 +362,11 @@ TESTO;
                 continue;
             }
             $differenze = $esito['anni'][$anno]['differenze'];
+            $primaDopo = fn (array $v) => ['etichetta' => $v['etichetta'], 'prima' => $v['approvato'], 'dopo' => $v['attuale']];
             $scenari[] = $scenario + [
                 'descrizione' => $esito['descrizione'], 'imputazioni_spostate' => $esito['aggiornate'], 'imputazioni_scelte_a_mano_che_restano' => count($esito['a_mano']),
-                'voci' => array_map(fn (array $v) => ['etichetta' => $v['etichetta'], 'prima' => $v['approvato'], 'dopo' => $v['attuale']], $differenze['voci']),
-                'esiti' => array_map(fn (array $v) => ['etichetta' => $v['etichetta'], 'prima' => $v['approvato'], 'dopo' => $v['attuale']], $differenze['esiti']),
+                'voci' => array_map($primaDopo, $differenze['voci']),
+                'esiti' => array_map($primaDopo, $differenze['esiti']),
             ];
         }
 

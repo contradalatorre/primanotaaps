@@ -188,27 +188,40 @@ class ParereAiEsercizioTest extends TestCase
         });
     }
 
-    public function test_le_forzature_vanno_con_la_motivazione_mascherata_e_senza_chi_le_ha_fatte(): void
+    public function test_le_forzature_vanno_senza_la_motivazione_e_senza_chi_le_ha_fatte(): void
     {
         $this->httpDaCapo(['api.anthropic.com/*' => $this->risposta()]);
         User::factory()->create(['name' => 'Mario Rossi']);
         $this->esercizio(costiA: 8000);
-        $forzata = $this->imputa('entrata', 3000, 'Corrispettivi da terzi', 'A');
-        $forzata->forceFill(['natura_forzata' => false, 'forzatura_motivazione' => 'Così ha detto Mario Rossi al telefono', 'forzatura_da' => $this->tesoriere->id, 'forzatura_il' => now(), 'forzatura_ingressi' => []])->save();
+        $forzata = $this->imputa('entrata', 3000, 'Corrispettivi da terzi', 'A', [], ['descrizione' => 'Incasso da Mario Rossi']);
+        $forzata->forceFill(['natura_forzata' => false, 'forzatura_motivazione' => 'Così ha detto Giuseppe Esposito al telefono', 'forzatura_da' => $this->tesoriere->id, 'forzatura_il' => now(), 'forzatura_ingressi' => []])->save();
 
         $this->chiedi();
 
         Http::assertSent(function (Request $richiesta) {
-            $this->assertStringNotContainsString('Mario Rossi', $richiesta->body());
-            $this->assertStringNotContainsString('Tina', $richiesta->body());
+            // Il testo libero della motivazione può nominare chi il dizionario non conosce: non esce.
+            foreach (['Mario Rossi', 'Esposito', 'Giuseppe', 'Tina'] as $riservato) {
+                $this->assertStringNotContainsString($riservato, $richiesta->body());
+            }
             $forzature = $this->dati($richiesta)['forzature'];
             $this->assertCount(1, $forzature);
             $this->assertSame(3000, $forzature[0]['importo']);
             $this->assertFalse($forzature[0]['commerciale']);
-            $this->assertStringContainsString('[nome]', $forzature[0]['motivazione']);
+            $this->assertStringContainsString('[nome]', $forzature[0]['descrizione']);
 
             return true;
         });
+    }
+
+    public function test_un_test_vicino_alla_soglia_basta_per_chiedere_il_parere(): void
+    {
+        $this->httpDaCapo(['api.anthropic.com/*' => $this->risposta()]);
+        $this->esercizio(costiA: 12000); // corrispettivi 100,00 contro costi 120,00: il 2-bis regge, ma oltre l'80% del limite
+
+        $this->actingAs($this->tesoriere)->get('/esercizi/2026/test')->assertOk()->assertSeeText('Chiedi un parere all’AI');
+        $this->chiedi()->assertSessionHas('ok');
+
+        Http::assertSent(fn (Request $richiesta) => $this->dati($richiesta)['test']['area_a_2bis']['esito'] === 'vicino');
     }
 
     public function test_lo_scenario_della_festa_in_c_lo_calcola_l_app_e_non_cambia_nulla(): void

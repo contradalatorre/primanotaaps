@@ -74,7 +74,7 @@ final class ClienteAi
 
         return DB::transaction(function () use ($mese, $centesimi) {
             $riga = DB::table('consumi_ai')->where('mese', $mese)->lockForUpdate()->first();
-            // Una chiamata dura al più due minuti (`$timeout`): una prenotazione ferma da molto di più è di un processo morto a metà, e non deve consumare il tetto per tutto il mese.
+            // Una chiamata dura al più `$timeout` secondi: una prenotazione ferma da molto di più è di un processo morto a metà, e non deve consumare il tetto per tutto il mese.
             if ($riga->riservato > 0 && now()->subMinutes(10)->greaterThan($riga->updated_at)) {
                 DB::table('consumi_ai')->where('mese', $mese)->update(['riservato' => 0]);
                 $riga->riservato = 0;
