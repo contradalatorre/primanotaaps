@@ -12,8 +12,10 @@ use App\Models\User;
 use App\Onboarding\Prova;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Throwable;
@@ -133,11 +135,33 @@ TESTO;
      * Chiede e salva i suggerimenti. Non lancia per un errore dell'AI: lo scrive nei movimenti.
      *
      * @param  Collection<int, Movimento>  $movimenti  quelli tra cui scegliere i candidati
-     * @return array{proposti: int, errori: int, restanti: int, errore: ?string}
+     * @return array{proposti: int, errori: int, restanti: int, errore: ?string, in_corso?: true}  `in_corso`: un'altra richiesta sullo stesso import sta già lavorando, e questa non fa nulla
      */
     public static function chiedi(User $utente, Collection $movimenti): array
     {
         abort_unless(Classificazione::conPermessiRiletti($utente)->puo(Permesso::ChiedereSuggerimentiAi), 403);
+        // Un blocco per import: la callback dell'automatismo e un clic su «Chiedi suggerimenti» non rifanno le stesse chiamate (e la spesa) a vicenda.
+        $blocco = self::blocco($movimenti);
+        if (! $blocco->get()) {
+            return ['proposti' => 0, 'errori' => 0, 'restanti' => 0, 'errore' => null, 'in_corso' => true];
+        }
+        try {
+            return self::chiediSenzaBlocco($utente, $movimenti);
+        } finally {
+            $blocco->release();
+        }
+    }
+
+    /** Il blocco dell'import dei movimenti (o del movimento, se non viene da un import). Dura al più quanto tutte le chiamate di una richiesta, se il processo muore a metà. */
+    public static function blocco(Collection $movimenti): Lock
+    {
+        $primo = $movimenti->first();
+
+        return Cache::lock('suggerimenti-ai:'.($primo?->import_estratto_id ? 'import-'.$primo->import_estratto_id : 'movimento-'.$primo?->id), 15 * 60);
+    }
+
+    private static function chiediSenzaBlocco(User $utente, Collection $movimenti): array
+    {
         $candidati = self::candidati($movimenti);
         $esito = ['proposti' => 0, 'errori' => 0, 'restanti' => max(0, $candidati->count() - self::MASSIMO), 'errore' => null];
         $candidati = $candidati->take(self::MASSIMO);
@@ -168,7 +192,9 @@ TESTO;
     /** «Dopo un import», se l’Amministratore ha acceso l’automatismo: non fa mai fallire l’import. Lo chiama il controller a risposta data (`terminating`). */
     public static function dopoUnImport(User $utente, Collection $movimenti): void
     {
-        if (! self::automatica() || ! $utente->puo(Permesso::ChiedereSuggerimentiAi)) {
+        // Mai per i movimenti dello spazio di prova (ADR 0003): a risposta data la prova è già finita e l'AI scriverebbe i consumi sul database vero.
+        if ($movimenti->contains(fn (Movimento $m) => $m->getConnectionName() !== config('database.default'))
+            || ! self::automatica() || ! $utente->puo(Permesso::ChiedereSuggerimentiAi)) {
             return;
         }
         try {
@@ -303,7 +329,7 @@ TESTO;
             return '- '.$i->nome.($predefiniti ? ' (area '.$predefiniti->area->value.')' : '');
         })->join("\n");
 
-        return self::ISTRUZIONI."\n\n".$mascheratore->maschera(ManualeSezione::testo(senzaHtml: true))."\n\n## Iniziative attive\n\n".($iniziative ?: '(nessuna)');
+        return self::ISTRUZIONI."\n\n".ManualeSezione::testo(fn (string $testo) => $mascheratore->maschera($testo))."\n\n## Iniziative attive\n\n".($iniziative ?: '(nessuna)');
     }
 
     /** @return array<string,mixed> lo schema JSON della risposta per i movimenti di un verso: tipologie e iniziative sono elenchi chiusi */
@@ -457,6 +483,9 @@ TESTO;
     /** Il testo per chi ha chiesto. @param  array{proposti: int, errori: int, restanti: int, errore: ?string}  $esito */
     public static function racconta(array $esito): string
     {
+        if ($esito['in_corso'] ?? false) {
+            return 'Suggerimenti già in corso per questi movimenti: aspetta che finiscano e ricarica la pagina.';
+        }
         $parti = [];
         if ($esito['proposti']) {
             $parti[] = $esito['proposti'].($esito['proposti'] === 1 ? ' suggerimento dell’AI aggiunto come proposta' : ' suggerimenti dell’AI aggiunti come proposte').': confermali uno per uno.';

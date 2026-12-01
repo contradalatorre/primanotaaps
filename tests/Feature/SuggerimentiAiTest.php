@@ -179,6 +179,46 @@ class SuggerimentiAiTest extends TestCase
         });
     }
 
+    /** Le intestazioni `### <tipologia>` del manuale restano uguali all'enum dello schema: il modello le deve poter riconoscere. */
+    public function test_il_mascheratore_non_altera_il_nome_della_tipologia_nel_manuale(): void
+    {
+        $this->httpDaCapo(['api.anthropic.com/*' => $this->risposta([$this->suggerimento(1, ['tipologia' => 'Erogazioni a favore di Enti Locali'])])]);
+        Tipologia::where('nome', 'Utenze')->update(['nome' => 'Erogazioni a favore di Enti Locali', 'spiegazione' => 'Scrivere a Tina Verdi, tina.verdi@esempio.test.']);
+        $movimento = $this->movimento();
+
+        $this->chiedi();
+
+        Http::assertSent(function (Request $richiesta) {
+            $dati = $richiesta->data();
+            $enum = $dati['output_config']['format']['schema']['properties']['suggerimenti']['items']['properties']['tipologia']['enum'];
+            $this->assertContains('Erogazioni a favore di Enti Locali', $enum);
+            $this->assertStringContainsString('### Erogazioni a favore di Enti Locali (', $dati['system'][0]['text']);
+            $this->assertStringNotContainsString('Tina Verdi', $dati['system'][0]['text']); // la spiegazione resta mascherata
+
+            return true;
+        });
+        $this->assertSame('proposto', $movimento->refresh()->stato);
+    }
+
+    public function test_mentre_i_suggerimenti_di_un_import_sono_in_corso_un_altra_richiesta_non_rifa_le_chiamate(): void
+    {
+        $this->httpDaCapo(null);
+        $movimento = $this->movimento();
+        $blocco = SuggerimentiAi::blocco(collect([$movimento]));
+        $this->assertTrue($blocco->get()); // la callback dell'automatismo (o un altro clic) sta lavorando sullo stesso import
+
+        $this->chiedi()->assertSessionHas('ok', fn (string $messaggio) => str_contains($messaggio, 'già in corso'));
+        $this->actingAs($this->tesoriere)->post(route('movimenti.ai', $movimento))->assertSessionHas('ok', fn (string $messaggio) => str_contains($messaggio, 'già in corso'));
+
+        Http::assertNothingSent();
+        $this->assertNull($movimento->refresh()->proposta_ai);
+
+        $blocco->release();
+        $this->httpDaCapo(['api.anthropic.com/*' => $this->risposta([$this->suggerimento(1)])]);
+        $this->chiedi();
+        $this->assertSame('proposto', $movimento->refresh()->stato); // finito il primo, il blocco si libera
+    }
+
     public function test_senza_chiave_non_parte_nulla_e_il_movimento_resta_da_classificare_con_l_errore(): void
     {
         config(['services.anthropic.key' => null]);
