@@ -411,7 +411,7 @@ TESTO;
             if (self::costo($riga) + $riga->riservato + $centesimi > self::tetto()) {
                 return false;
             }
-            DB::table('consumi_ai')->where('mese', $mese)->increment('riservato', $centesimi);
+            DB::table('consumi_ai')->where('mese', $mese)->increment('riservato', $centesimi, ['updated_at' => now()]); // la data dice da quando è ferma la prenotazione
 
             return true;
         });

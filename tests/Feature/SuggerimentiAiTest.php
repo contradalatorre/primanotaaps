@@ -399,4 +399,21 @@ class SuggerimentiAiTest extends TestCase
 
         $this->actingAs($this->tesoriere)->get(route('import.mostra', $this->import))->assertSeeText('1 movimento senza proposta: chiedere un suggerimento all’AI?');
     }
+
+    public function test_una_prenotazione_ferma_da_molto_non_consuma_il_tetto_e_una_recente_si(): void
+    {
+        $this->httpDaCapo(['api.anthropic.com/*' => $this->risposta([$this->suggerimento(1)])]);
+        $movimento = $this->movimento();
+        // 6 € prenotati (oltre il tetto di 5 €) da una chiamata in corso: si aspetta.
+        \DB::table('consumi_ai')->insert(['mese' => '2026-06', 'riservato' => 600, 'created_at' => now(), 'updated_at' => now()]);
+        $this->chiedi();
+        Http::assertNothingSent();
+        $this->assertStringContainsString('tetto', $movimento->refresh()->proposta_ai['errore']);
+
+        // Ferma da un'ora: un processo morto a metà, la prenotazione cade.
+        \DB::table('consumi_ai')->where('mese', '2026-06')->update(['updated_at' => now()->subHour()]);
+        $this->chiedi();
+        Http::assertSentCount(1);
+        $this->assertSame(0, (int) \DB::table('consumi_ai')->where('mese', '2026-06')->value('riservato'));
+    }
 }
