@@ -55,6 +55,9 @@ final class Anonimizzazione
      * Vale anche per gli eliminati. Non è una scrittura di movimenti nel senso di #60: l'esercizio depositato resta depositato e la sua istantanea (versione approvata e deposito) non si tocca,
      * perché non ha mai nomi di persone fisiche (#27, «Esportazioni»: Modello D, rendiconto e PDF di deposito non hanno un campo controparte) e le sue cifre sono ciò che la conservazione tiene.
      *
+     * shortcut: il dizionario del mascheratore sono gli utenti (non c'è un'anagrafica dei soci) e non c'è un'anteprima; dopo la conferma `Note::scrivi` accetta ancora note sui movimenti
+     * dell'esercizio. Da chiudere quando c'è l'anagrafica, o se serve, con un'anteprima e il rifiuto delle note su un esercizio anonimizzato.
+     *
      * Si blocca la riga dei dati e i movimenti dell'anno, e solo dopo si legge (REPEATABLE READ); il permesso dell'Amministratore si rilegge a riga bloccata (`gestire_utenti`).
      *
      * @return array{esercizio: int, movimenti: int, note_cancellate: int, righe_registro: int}

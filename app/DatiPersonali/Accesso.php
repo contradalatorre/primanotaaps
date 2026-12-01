@@ -7,14 +7,14 @@ use Illuminate\Database\Eloquent\Collection;
 
 /**
  * Il diritto di accesso (#69, #27): i movimenti di una controparte, per rispondere a una richiesta. Il campo controparte non c'è: il nome sta nella descrizione dell'estratto
- * (e nella causale), quindi si cerca lì.
+ * quindi si cerca lì (la causale è un codice della banca, non un nome).
  */
 final class Accesso
 {
     /**
      * Le parole cercate si trovano tutte, in qualunque ordine («Giulia Bianchi» trova «BIANCHI GIULIA»), senza badare a maiuscole e accenti (la collazione del database); `%` e `_` sono lettere.
      * Anche gli eliminati: sono dati personali come gli altri.
-     * shortcut: si cerca solo nei movimenti (descrizione e causale), non nei riferimenti dei giustificativi né nelle note; da allargare se una richiesta lo chiede.
+     * shortcut: si cerca solo nei movimenti (descrizione), non nei riferimenti dei giustificativi né nelle note; da allargare se una richiesta lo chiede.
      *
      * @return Collection<int, Movimento>
      */
@@ -24,7 +24,7 @@ final class Accesso
         $query = Movimento::withTrashed()->with('conto', 'giustificativi')->orderBy('data')->orderBy('id');
         foreach ($parole as $parola) {
             $come = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\%', '\_'], $parola).'%';
-            $query->where(fn ($q) => $q->where('descrizione', 'like', $come)->orWhere('causale', 'like', $come));
+            $query->where('descrizione', 'like', $come);
         }
 
         return $query->get();

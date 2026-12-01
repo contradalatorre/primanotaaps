@@ -83,6 +83,7 @@ class AccessoControparteTest extends TestCase
         $this->assertContains('Rimborso benzina a Giulia Bianchi', array_merge(...$righe));
         $this->assertContains('Anticipato di tasca sua', array_merge(...$righe));
         $this->assertContains('Socio', array_merge(...$righe));
+        $this->assertContains('Eliminato', array_merge(...$righe)); // un movimento eliminato non passa per un pagamento in più
         $this->assertSame(1, RegistroAccesso::where('evento', 'esportazione_accesso_csv_2027')->where('user_id', $this->admin->id)->count());
         Mail::assertSent(AvvisoAmministratori::class, fn (AvvisoAmministratori $m) => $m->oggetto === 'esportazione completa' && $m->hasTo('anna.verdi@associazione.example'));
     }

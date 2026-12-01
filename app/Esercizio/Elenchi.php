@@ -62,7 +62,7 @@ final class Elenchi
             'colonne' => ['Data', 'Conto', 'Entrata/uscita', 'Importo (€)', 'Stato', 'Giroconto', ...($senzaNomi ? [] : ['Descrizione']), 'Giustificativi', 'Id movimento', 'Socio o terzo', ...($conNote ? self::NOTE : [])],
             'righe' => $movimenti->map(fn (Movimento $m) => [
                 $m->data->format('d/m/Y'), $m->conto->nome, $m->verso === 'uscita' ? 'Uscita' : 'Entrata', self::firmato($m->verso === 'uscita' ? 'uscite' : 'entrate', $m->importo),
-                self::STATI[$m->stato] ?? $m->stato, $giroconti->has($m->id) ? 'sì' : 'no',
+                $m->trashed() ? 'Eliminato' : (self::STATI[$m->stato] ?? $m->stato), $giroconti->has($m->id) ? 'sì' : 'no',
                 ...($senzaNomi ? [] : [$m->descrizione]), self::giustificativi($m, $senzaNomi), $m->id, Movimento::TIPI_CONTROPARTE[$m->tipo_controparte] ?? null, ...($conNote ? $note[$m->id] : []),
             ])->all(),
         ];

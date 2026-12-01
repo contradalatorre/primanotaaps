@@ -35,7 +35,7 @@
     <section aria-label="Richieste di accesso" id="accesso">
         <h2>Richieste di accesso</h2>
         <p class="nota">
-            Per rispondere a chi chiede i propri dati: cerca per nome della controparte (nella descrizione e nella causale dei movimenti, in qualunque ordine, anche tra gli eliminati) ed esporta i suoi movimenti.
+            Per rispondere a chi chiede i propri dati: cerca per nome della controparte (nella descrizione dei movimenti, in qualunque ordine, anche tra gli eliminati) ed esporta i suoi movimenti.
             L’esportazione ha i nomi e le note, va nel registro degli accessi e avvisa gli Amministratori. La richiesta in sé è una procedura dell’associazione: l’app non ha un modulo.
         </p>
         <form method="GET" action="{{ route('dati-personali') }}" class="modulo-in-riga">
