@@ -197,11 +197,12 @@ TESTO;
         ];
 
         $stima = max(1, self::costo(['token_cache_scritti' => self::token($sistema), 'token_input' => self::token(json_encode($corpo['messages']).json_encode($corpo['output_config'])), 'token_output' => 500 + $blocco->count() * 150]));
-        if (! self::riserva($stima)) {
+        $mese = now()->format('Y-m'); // lo stesso per prenotare e chiudere, anche a cavallo della mezzanotte di fine mese
+        if (! self::riserva($mese, $stima)) {
             return self::fallisce($blocco, 'Raggiunto il tetto di spesa mensile dell’AI ('.Euro::formatta(self::tetto()).' €): lo alza un Amministratore dalle impostazioni.', $esito);
         }
         [$suggerimenti, $errore, $usage] = self::chiama($corpo);
-        self::chiudi($stima, $usage);
+        self::chiudi($mese, $stima, $usage);
         if ($errore !== null) {
             return self::fallisce($blocco, $errore, $esito);
         }
@@ -396,9 +397,8 @@ TESTO;
     }
 
     /** Prenota la spesa stimata di una chiamata sul mese, a riga bloccata: due richieste insieme non passano entrambe il tetto. */
-    private static function riserva(int $centesimi): bool
+    private static function riserva(string $mese, int $centesimi): bool
     {
-        $mese = now()->format('Y-m');
         DB::table('consumi_ai')->insertOrIgnore(['mese' => $mese, 'created_at' => now(), 'updated_at' => now()]); // fuori dalla transazione, come altrove
 
         return DB::transaction(function () use ($mese, $centesimi) {
@@ -418,9 +418,8 @@ TESTO;
     }
 
     /** Toglie la prenotazione e scrive il consumo vero (zero token se la chiamata non è andata). */
-    private static function chiudi(int $riservato, array $usage): void
+    private static function chiudi(string $mese, int $riservato, array $usage): void
     {
-        $mese = now()->format('Y-m');
         DB::transaction(function () use ($mese, $riservato, $usage) {
             DB::table('consumi_ai')->where('mese', $mese)->lockForUpdate()->first();
             DB::table('consumi_ai')->where('mese', $mese)->update([

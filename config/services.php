@@ -43,12 +43,12 @@ return [
 
     // Suggerimenti AI di classificazione (#66): la chiave dell'API di Anthropic sta solo nei segreti dell'ambiente (ANTHROPIC_API_KEY), mai nel repo.
     // Senza chiave l'app funziona con regole, storico e revisione. Prezzi in centesimi per milione di token, per il tetto di spesa: sono i dollari
-    // del listino di Sonnet 5.5 (2 / 2,50 / 0,20 / 10 $) letti come euro, quindi per eccesso; da aggiornare quando cambiano il modello o il listino.
+    // del listino di Opus 5.5 (4 / 5 / 0,20 / 20 $) letti come euro, quindi per eccesso; da aggiornare quando cambiano il modello o il listino.
     'anthropic' => [
         'key' => env('ANTHROPIC_API_KEY'),
-        'modello' => env('ANTHROPIC_MODELLO', 'claude-sonnet-5-5'),
+        'modello' => env('ANTHROPIC_MODELLO', 'claude-opus-5-5'),
         'versione_api' => '2026-10-21',
-        'prezzi' => ['input' => 200, 'cache_scritti' => 250, 'cache_letti' => 20, 'output' => 1000],
+        'prezzi' => ['input' => 400, 'cache_scritti' => 500, 'cache_letti' => 20, 'output' => 2000],
     ],
 
     'slack' => [

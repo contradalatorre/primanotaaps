@@ -58,7 +58,7 @@ class SuggerimentiAiTest extends TestCase
     private function risposta(array $suggerimenti, array $usage = []): PromiseInterface
     {
         return Http::response([
-            'id' => 'msg_inventato', 'type' => 'message', 'role' => 'assistant', 'model' => 'claude-sonnet-5-5', 'stop_reason' => 'end_turn',
+            'id' => 'msg_inventato', 'type' => 'message', 'role' => 'assistant', 'model' => 'claude-opus-5-5', 'stop_reason' => 'end_turn',
             'content' => [['type' => 'thinking', 'thinking' => '', 'signature' => 'x'], ['type' => 'text', 'text' => json_encode(['suggerimenti' => $suggerimenti])]],
             'usage' => $usage + ['input_tokens' => 400, 'output_tokens' => 120, 'cache_creation_input_tokens' => 0, 'cache_read_input_tokens' => 6000],
         ]);
@@ -118,7 +118,7 @@ class SuggerimentiAiTest extends TestCase
             $this->assertSame('POST', $richiesta->method());
             $this->assertSame('https://api.anthropic.com/v1/messages', $richiesta->url());
             $this->assertSame(['chiave-inventata'], $richiesta->header('x-api-key'));
-            $this->assertSame('claude-sonnet-5-5', $dati['model']);
+            $this->assertSame('claude-opus-5-5', $dati['model']);
             $this->assertArrayNotHasKey('temperature', $dati);
             $this->assertArrayNotHasKey('tool_choice', $dati);
             $this->assertSame('ephemeral', $dati['system'][0]['cache_control']['type']);
@@ -237,7 +237,7 @@ class SuggerimentiAiTest extends TestCase
 
         $consumo = \DB::table('consumi_ai')->where('mese', '2026-06')->first();
         $this->assertSame([400, 120, 0, 6000, 0], [$consumo->token_input, $consumo->token_output, $consumo->token_cache_scritti, $consumo->token_cache_letti, $consumo->riservato]);
-        // 400×200 + 120×1000 + 6000×20 = 320.000 → 0,32 centesimi: si arrotonda a 1 solo sul totale del mese.
+        // 400×400 + 120×2000 + 6000×20 = 520.000 → 0,52 centesimi: si arrotonda a 1 solo sul totale del mese.
         $this->assertSame(1, SuggerimentiAi::spesoNelMese());
     }
 
@@ -397,7 +397,8 @@ class SuggerimentiAiTest extends TestCase
         $this->httpDaCapo(null);
         $this->movimento();
 
-        $this->actingAs($this->tesoriere)->get(route('import.mostra', $this->import))->assertSeeText('1 movimento senza proposta: chiedere un suggerimento all’AI?');
+        $this->actingAs($this->tesoriere)->get(route('import.mostra', $this->import))->assertSeeText('1 movimento senza proposta: chiedere un suggerimento all’AI?')->assertSeeText('Costo stimato');
+        Http::assertNothingSent(); // solo la conferma chiama l'AI
     }
 
     public function test_una_prenotazione_ferma_da_molto_non_consuma_il_tetto_e_una_recente_si(): void
