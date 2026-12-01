@@ -198,7 +198,10 @@ final class Anonimizzazione
             return 0;
         }
         $inviate = 0;
-        $destinatari = collect([TesoriereInCarica::attuale()?->utente])->filter()->concat(User::amministratoriAttivi()->get())->unique('id')->filter(fn (User $u) => ! $u->emergenza && filled($u->email));
+        // Se nessun tesoriere è indicato (#70), il ruolo di nome Tesoriere: come `Passaggi` lo riconosce.
+        $tesorieri = ($attuale = TesoriereInCarica::attuale()?->utente) ? collect([$attuale])
+            : User::where('esterno', false)->whereHas('assegnazioniAttive', fn ($a) => $a->conConti()->whereHas('ruolo', fn ($r) => $r->where('nome', 'Tesoriere')))->get();
+        $destinatari = $tesorieri->concat(User::amministratoriAttivi()->get())->unique('id')->filter(fn (User $u) => ! $u->emergenza && filled($u->email));
         foreach ($destinatari as $utente) {
             try {
                 Mail::to($utente->email)->send(new AnonimizzazioneProposta($anni));

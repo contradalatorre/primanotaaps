@@ -53,6 +53,18 @@ class AnonimizzazioneAvvisoTest extends TestCase
         Mail::assertSentCount(2); // non un Consigliere
     }
 
+    public function test_senza_un_tesoriere_in_carica_l_avviso_va_a_chi_ha_il_ruolo_tesoriere(): void
+    {
+        TesoriereInCarica::query()->delete();
+
+        $this->avvisa('2037-01-01');
+
+        foreach ([$this->admin, $this->tesoriere] as $persona) {
+            Mail::assertSent(AnonimizzazioneProposta::class, fn (AnonimizzazioneProposta $m) => $m->hasTo($persona->email));
+        }
+        Mail::assertSentCount(2);
+    }
+
     public function test_un_esercizio_non_ancora_scaduto_non_si_propone(): void
     {
         $this->avvisa('2036-01-01'); // il 2026 è finito da 9 anni
