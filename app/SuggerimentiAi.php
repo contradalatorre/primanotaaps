@@ -91,7 +91,7 @@ TESTO;
     }
 
     /**
-     * I movimenti a cui si può chiedere un suggerimento: da classificare, di un esercizio non approvato, e che non sono la metà di un giroconto
+     * I movimenti a cui si può chiedere un suggerimento: da classificare, di un esercizio senza proposte (approvato o anonimizzato, #69), e che non sono la metà di un giroconto
      * (cascata di #33: i giroconti precedono). Quelli con un errore dell'ultimo tentativo ci sono: è il «Riprova».
      *
      * @param  Collection<int, Movimento>  $movimenti
@@ -99,7 +99,7 @@ TESTO;
      */
     public static function candidati(Collection $movimenti): Collection
     {
-        $chiusi = DatiEsercizio::anniApprovati();
+        $chiusi = DatiEsercizio::anniSenzaProposte();
         (new EloquentCollection($movimenti->all()))->loadMissing('conto');
 
         return $movimenti->filter(fn (Movimento $m) => $m->stato === 'da_classificare' && ! in_array($m->data->year, $chiusi, true) && Giroconti::regolaDi($m) === null)->values();

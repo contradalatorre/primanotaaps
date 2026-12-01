@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Classificazione;
 use App\Models\Conto;
+use App\Models\DatiEsercizio;
 use App\Models\ImportEstratto;
 use App\Models\ImpostazioniAssociazione;
 use App\Models\Iniziativa;
@@ -135,6 +136,20 @@ class SuggerimentiAiTest extends TestCase
 
             return true;
         });
+    }
+
+    /** #69: un esercizio anonimizzato ma ancora aperto non riceve proposte, nemmeno dall'AI. */
+    public function test_l_ai_salta_i_movimenti_di_un_esercizio_anonimizzato(): void
+    {
+        $this->httpDaCapo(null);
+        $movimento = $this->movimento();
+        DatiEsercizio::create(['esercizio' => 2026, 'criterio_riparto' => 'ricavi', 'figurativi_dichiarati' => false, 'stato' => 'aperto', 'versione' => 1, 'anonimizzato_il' => now()]);
+
+        $this->assertCount(0, SuggerimentiAi::candidati(collect([$movimento])));
+        $this->chiedi();
+
+        Http::assertNothingSent();
+        $this->assertNull($movimento->refresh()->proposta_ai);
     }
 
     public function test_il_manuale_nel_prompt_non_porta_html_grezzo(): void
