@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Permesso;
 use Closure;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -20,7 +21,12 @@ class DatiEsercizio extends Model
 
     protected function casts(): array
     {
-        return ['esercizio' => 'integer', 'dipendenti_medi' => 'integer', 'attivo' => 'integer', 'figurativi_dichiarati' => 'boolean', 'saldi_apertura_il' => 'datetime', 'versione' => 'integer'];
+        return ['esercizio' => 'integer', 'dipendenti_medi' => 'integer', 'attivo' => 'integer', 'figurativi_dichiarati' => 'boolean', 'saldi_apertura_il' => 'datetime', 'versione' => 'integer', 'anonimizzato_il' => 'datetime'];
+    }
+
+    public function anonimizzatoDa(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'anonimizzato_da');
     }
 
     /** I dati dell'esercizio, o quelli di partenza (non salvati) se nessuno li ha ancora scritti. */
@@ -40,6 +46,7 @@ class DatiEsercizio extends Model
      * movimenti. Lo stato si legge senza bloccare la riga dei dati: `Deposito::deposita` la blocca per prima, poi i conti e i movimenti dell'anno, e il passaggio
      * a depositato si conclude dopo che le scritture in corso sono finite; chi arriva dopo trova lo stato nuovo (la sua prima lettura semplice viene dopo i suoi blocchi).
      * Bloccarla qui prenderebbe i blocchi nell'ordine opposto a `SaldiApertura::inserisci` (dati, poi conti).
+     * Rifiuta anche l'esercizio anonimizzato (`controllaNonAnonimizzato`, #69): è il controllo di tutte le scritture sui movimenti, il nome è rimasto quello di #60.
      *
      * @param  list<int>  $anni  gli esercizi dei movimenti che si scrivono
      *
@@ -47,16 +54,39 @@ class DatiEsercizio extends Model
      */
     public static function controllaNonDepositato(array $anni, string $campo = 'movimento'): void
     {
+        self::controllaNonAnonimizzato($anni, $campo);
         $depositato = self::whereIn('esercizio', array_unique($anni))->where('stato', 'depositato')->orderBy('esercizio')->value('esercizio');
         if ($depositato !== null) {
             throw ValidationException::withMessages([$campo => "L'esercizio $depositato è depositato: i suoi movimenti non si toccano più. Per correggere un errore l'Amministratore lo riapre."]);
         }
     }
 
-    /** Gli esercizi approvati o depositati: le regole non propongono sui loro movimenti. */
-    public static function anniApprovati(): array
+    /**
+     * Un esercizio anonimizzato (#69, #27) non si scrive più, depositato o no: i suoi nomi sono stati tolti e non devono rientrare. Come `controllaNonDepositato`, senza bloccare la riga.
+     * Le note lo chiamano da sole: dopo il deposito si scrivono ancora (#16, #59).
+     *
+     * @param  list<int>  $anni
+     *
+     * @throws ValidationException sotto `$campo`
+     */
+    public static function controllaNonAnonimizzato(array $anni, string $campo = 'movimento'): void
     {
-        return self::whereIn('stato', ['approvato', 'depositato'])->pluck('esercizio')->map(fn ($anno) => (int) $anno)->all();
+        $anonimizzato = self::whereIn('esercizio', array_unique($anni))->whereNotNull('anonimizzato_il')->orderBy('esercizio')->value('esercizio');
+        if ($anonimizzato !== null) {
+            throw ValidationException::withMessages([$campo => "L'esercizio $anonimizzato è anonimizzato: non si scrive più."]);
+        }
+    }
+
+    /** Gli esercizi approvati, depositati o anonimizzati: le regole e la tabella di conversione non propongono sui loro movimenti (#59, #69). */
+    public static function anniSenzaProposte(): array
+    {
+        return self::whereIn('stato', ['approvato', 'depositato'])->orWhereNotNull('anonimizzato_il')->pluck('esercizio')->map(fn ($anno) => (int) $anno)->all();
+    }
+
+    /** Gli esercizi anonimizzati (#69). */
+    public static function anniAnonimizzati(): array
+    {
+        return self::whereNotNull('anonimizzato_il')->pluck('esercizio')->map(fn ($anno) => (int) $anno)->all();
     }
 
     /**

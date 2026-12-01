@@ -48,8 +48,13 @@ final class Elenchi
     /** I movimenti dell'esercizio, ogni stato (c'è la colonna), esclusi gli eliminati; i giroconti ci sono, con la loro colonna. */
     public static function movimenti(int $anno, bool $conNote, bool $senzaNomi = false): array
     {
+        return self::daMovimenti(Movimento::with('conto', 'giustificativi')->whereBetween('data', ["$anno-01-01", "$anno-12-31"])->orderBy('data')->orderBy('id')->get(), $conNote, $senzaNomi);
+    }
+
+    /** Le stesse colonne per movimenti scelti da chi chiama (la richiesta di accesso di #69, anche eliminati): da caricare prima `conto` e `giustificativi`. */
+    public static function daMovimenti(EloquentCollection $movimenti, bool $conNote, bool $senzaNomi = false): array
+    {
         $conNote = $conNote && ! $senzaNomi;
-        $movimenti = Movimento::with('conto', 'giustificativi')->whereBetween('data', ["$anno-01-01", "$anno-12-31"])->orderBy('data')->orderBy('id')->get();
         $note = self::note($movimenti, $conNote);
         $giroconti = Movimento::inGiroconto()->whereIn('movimenti.id', $movimenti->modelKeys())->pluck('movimenti.id')->flip();
 
@@ -57,7 +62,7 @@ final class Elenchi
             'colonne' => ['Data', 'Conto', 'Entrata/uscita', 'Importo (€)', 'Stato', 'Giroconto', ...($senzaNomi ? [] : ['Descrizione']), 'Giustificativi', 'Id movimento', 'Socio o terzo', ...($conNote ? self::NOTE : [])],
             'righe' => $movimenti->map(fn (Movimento $m) => [
                 $m->data->format('d/m/Y'), $m->conto->nome, $m->verso === 'uscita' ? 'Uscita' : 'Entrata', self::firmato($m->verso === 'uscita' ? 'uscite' : 'entrate', $m->importo),
-                self::STATI[$m->stato] ?? $m->stato, $giroconti->has($m->id) ? 'sì' : 'no',
+                $m->trashed() ? 'Eliminato' : (self::STATI[$m->stato] ?? $m->stato), $giroconti->has($m->id) ? 'sì' : 'no',
                 ...($senzaNomi ? [] : [$m->descrizione]), self::giustificativi($m, $senzaNomi), $m->id, Movimento::TIPI_CONTROPARTE[$m->tipo_controparte] ?? null, ...($conNote ? $note[$m->id] : []),
             ])->all(),
         ];

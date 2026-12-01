@@ -133,12 +133,14 @@ class Conto extends Model
         $tenuti = ImportConflitto::where('decisione', 'tieni_esistente')->whereIn('movimento_id', $esistenti->flatten()->pluck('id'))->get()
             ->map(fn (ImportConflitto $c) => $c->movimento_id.'|'.RigaEstratto::daArray($c->riga)->impronta())->flip();
         $risultato = ['nuove' => [], 'presenti' => [], 'conflitti' => []];
+        // Un esercizio anonimizzato (#69) ha i testi cambiati: la riga del file non è mai «uguale» e il conflitto salverebbe il testo grezzo, con i nomi. Le sue righe già presenti si scartano in silenzio, come «presenti».
+        $anonimizzati = $esistenti->isEmpty() ? [] : DatiEsercizio::anniAnonimizzati();
 
         foreach ($estratto->righe as $riga) {
             $uguali = $esistenti->get($riga->chiave(), collect());
             if ($uguali->isEmpty()) {
                 $risultato['nuove'][] = $riga;
-            } elseif ($uguali->contains(fn (Movimento $m) => $this->stessaRiga($m, $riga) || $tenuti->has($m->id.'|'.$riga->impronta()))) {
+            } elseif (in_array((int) substr($riga->data, 0, 4), $anonimizzati, true) || $uguali->contains(fn (Movimento $m) => $this->stessaRiga($m, $riga) || $tenuti->has($m->id.'|'.$riga->impronta()))) {
                 $risultato['presenti'][] = $riga;
             } else {
                 $risultato['conflitti'][] = ['riga' => $riga, 'movimento' => $uguali->first()];
