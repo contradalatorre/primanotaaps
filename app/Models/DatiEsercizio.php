@@ -78,8 +78,10 @@ class DatiEsercizio extends Model
      *
      * @param  list<int>  $esercizi
      * @param  Closure(array<int, DatiEsercizio>): mixed  $scrittura
+     * @param  ?Closure(): void  $blocchi  altri blocchi (conti, movimenti), presi dopo le righe dei dati e prima di ogni lettura semplice: il permesso riletto qui sotto è la prima, e su MySQL
+     *                                     (REPEATABLE READ) fotografa la transazione, che altrimenti non vedrebbe ciò che altri hanno confermato prima di quei blocchi (#91)
      */
-    public static function sottoBlocchi(User $utente, array $esercizi, Closure $scrittura, Permesso $permesso = Permesso::GestireEsercizio): mixed
+    public static function sottoBlocchi(User $utente, array $esercizi, Closure $scrittura, Permesso $permesso = Permesso::GestireEsercizio, ?Closure $blocchi = null): mixed
     {
         $utente->unsetRelation('assegnazioniAttive'); // quelle in cache sono del controllo della rotta, forse di prima di una revoca
         abort_unless($utente->puo($permesso), 403); // prima di inserire: chi è stato revocato non crea la riga (si rilegge poi a riga bloccata)
@@ -87,8 +89,9 @@ class DatiEsercizio extends Model
             DB::table('dati_esercizio')->insertOrIgnore(['esercizio' => $esercizio, 'criterio_riparto' => 'ricavi', 'figurativi_dichiarati' => false, 'created_at' => now(), 'updated_at' => now()]);
         }
 
-        return DB::transaction(function () use ($utente, $esercizi, $scrittura, $permesso) {
+        return DB::transaction(function () use ($utente, $esercizi, $scrittura, $permesso, $blocchi) {
             $dati = $esercizi === [] ? [] : self::whereIn('esercizio', $esercizi)->orderBy('esercizio')->lockForUpdate()->get()->keyBy('esercizio')->all();
+            $blocchi?->__invoke();
             $utente->unsetRelation('assegnazioniAttive');
             abort_unless($utente->puo($permesso), 403);
 

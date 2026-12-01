@@ -92,6 +92,14 @@ final class SaldiApertura
     public static function controllaConto(int $anno, string $riga, int $saldo, ?int $escludi = null): void
     {
         if (! self::fatta($anno)) {
+            // Con l'esercizio prima non storico ma con i suoi conti (dal 2027 in poi) la chiusura non è nello storico: i saldi iniziali sono la chiusura dell'anno prima, che si calcola e non si
+            // inserisce. Un conto che si apre al 1/1 con un saldo non avrebbe nulla con cui tornare: parte da zero e il denaro ci arriva con un giroconto (#91). Conti bloccati, come l'apertura.
+            // shortcut: il divieto riguarda il 1/1; un conto aperto il 2/1 con un saldo lo aggira, perché `Prospetto::saldi` conta `saldo_iniziale` già al 1/1. Non si blocca: l'elenco
+            // di controllo dell'approvazione avvisa se la liquidità iniziale non è la chiusura dell'anno prima (`Prospetto::avvisiQuadratura`); da blocco se capita davvero.
+            if ($saldo !== 0 && ! EsercizioStorico::where('esercizio', $anno - 1)->exists() && self::contiDelPrimaAnno($anno, $escludi)) {
+                throw ValidationException::withMessages(['saldo_iniziale' => "I saldi iniziali del $anno sono la chiusura del ".($anno - 1).': un conto che si apre il 1/1/'.$anno.' parte da saldo zero, e il denaro ci arriva con un giroconto dal conto di prima.']);
+            }
+
             return;
         }
         $iniziali = self::iniziali($anno, $escludi);
@@ -100,6 +108,13 @@ final class SaldiApertura
         if ($errori !== []) {
             throw ValidationException::withMessages(['saldo_iniziale' => "I saldi di apertura del $anno sono già inseriti: un conto al 1/1 si aggiunge solo se i saldi tornano con la chiusura (".implode('; ', $errori).').']);
         }
+    }
+
+    /** C'è almeno un conto attivo nell'esercizio prima, aperto prima del 1/1 (quelli del 1/1 e i loro saldi sono di questo esercizio). Letto con blocco. */
+    private static function contiDelPrimaAnno(int $anno, ?int $escludi): bool
+    {
+        return Conto::where('aperto_il', '<', "$anno-01-01")->where(fn ($c) => $c->whereNull('chiuso_il')->orWhere('chiuso_il', '>=', ($anno - 1).'-01-01'))
+            ->when($escludi, fn ($q) => $q->where('id', '!=', $escludi))->orderBy('id')->lockForUpdate()->get(['id'])->isNotEmpty();
     }
 
     /**

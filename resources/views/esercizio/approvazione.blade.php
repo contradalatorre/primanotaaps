@@ -32,7 +32,10 @@
 
         <section data-merlo="approvazione-controllo">
             <h2>Elenco di controllo</h2>
-            <p class="nota">Informa, non blocca: serve ad arrivare all’assemblea con i conti in ordine.</p>
+            <p class="nota">Informa, non blocca: serve ad arrivare all’assemblea con i conti in ordine. L’approvazione si ferma solo se il Modello D ha imputazioni fuori dal prospetto o le raccolte fondi non sono pronte: se non quadra, lo dice qui sotto e basta.</p>
+            @if ($bloccanti !== [])
+                <p class="errore" data-merlo="approvazione-bloccanti">Il Modello D non è pronto: l’approvazione è rifiutata finché ci sono imputazioni fuori dal prospetto. {{ implode(' ', $bloccanti) }}</p>
+            @endif
             @forelse ($controllo as $voce)
                 @if ($loop->first) <ul class="elenco"> @endif
                 <li>{{ $voce['testo'] }}@if ($voce['link']) · <a href="{{ $voce['link'] }}" class="link">vedi</a>@endif</li>

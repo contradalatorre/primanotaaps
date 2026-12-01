@@ -68,6 +68,8 @@ final class SchemaModelloD
      * (raccolta abituale: C1, occasionale: C2), qualunque cosa ci sia scritta (un C2 o un C3 di prima della correzione non fa di una raccolta abituale una occasionale: sarebbe un esito
      * a favore dell'ente). Senza un'attività di raccolta non si sa, e l'imputazione resta «senza riga» come ogni altra che il Modello D non sa collocare.
      * C3 (altre entrate e uscite di raccolta fondi) non ha tipologie che la usino: non si ricava da nessuna attività.
+     * Vale per ogni tipologia di area C, anche «Imposte» e gli investimenti «I…»: l'IVA di una raccolta occasionale va in C2 e non nella riga «Imposte» (manuale §14), per la quadratura con
+     * il rendiconto della raccolta (seed di #61, IVA → C1 in area C). Eccezione scritta nel glossario (voce Modello D), da confermare con il commercialista (#91).
      */
     public static function voceDi(string $area, ?string $voce, ?string $raccolta): ?string
     {
@@ -80,6 +82,15 @@ final class SchemaModelloD
             'abituale' => 'C1',
             default => null,
         };
+    }
+
+    /**
+     * La voce di una riga della tabella delle voci come si mostra: in area C la tabella dice solo «C1» (la voce vera la decide l'attività, `voceDi`), quindi un «C2» o un «C3»
+     * scritti prima di #89 non si vedono come tali (#91). Solo per la visualizzazione: nessuna scrittura passa da qui.
+     */
+    public static function voceInTabella(string $area, string $voce): string
+    {
+        return $area === 'C' ? 'C1' : $voce;
     }
 
     /** La voce è una riga del Modello D su quel lato: area A-E, investimenti, e per le uscite la riga «Imposte». */

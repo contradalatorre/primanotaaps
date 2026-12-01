@@ -3,11 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Backup\Esecuzione;
+use App\Consegne\Avvisi;
 use App\Mail\AvvisoAmministratori;
 use App\Models\Backup;
 use App\Models\Conto;
 use App\Models\Errore;
 use App\Models\RegistroAccesso;
+use App\Models\TesoriereInCarica;
 use App\Models\User;
 use App\RegistroErrori;
 use Illuminate\Http\RedirectResponse;
@@ -30,6 +32,10 @@ class StatoSistemaController extends Controller
             ]),
             'errori' => Errore::aperti()->orderByDesc('ultimo_il')->get(),
             'amministratori' => User::amministratoriAttivi()->orderBy('name')->get(['id', 'name', 'email']),
+            // Il passaggio di consegne (#70): riserve aperte ed elementi esterni in sospeso dei passaggi conclusi, gli stessi del promemoria mensile.
+            'tesoriere' => TesoriereInCarica::attuale(),
+            'riserveAperte' => Avvisi::riserveAperte()->get(),
+            'elementiInSospeso' => Avvisi::elementiInSospeso()->get(),
         ]);
     }
 

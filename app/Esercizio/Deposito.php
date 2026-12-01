@@ -8,6 +8,7 @@ use App\Models\EsercizioStorico;
 use App\Models\ImpostazioniAssociazione;
 use App\Models\Movimento;
 use App\Models\RegistroModifica;
+use App\Models\TesoriereInCarica;
 use App\Models\User;
 use App\Models\VersioneEsercizio;
 use Illuminate\Support\Carbon;
@@ -33,10 +34,20 @@ final class Deposito
             'esercizio' => $anno,
             'versione' => $versione->numero,
             'approvata_il' => $versione->approvata_il->toDateString(),
+            'predisposto_da' => self::predispostoDa($versione),
             'impostazioni' => ImpostazioniAssociazione::per($anno)?->only(['denominazione', 'codice_fiscale', 'numero_runts']) ?? [],
             'precedente' => self::precedente($anno),
             'prospetti' => $versione->istantanea,
         ];
+    }
+
+    /**
+     * Chi ha predisposto il rendiconto approvato (#70, #28): il tesoriere in carica nel momento in cui la versione è stata approvata nell'app (`created_at`: la data della delibera
+     * è solo un giorno, e può essere di prima). Vuoto se allora nessuno era indicato. Si salva nell'istantanea, così il PDF resta quello depositato anche se chi ha predisposto poi cambia nome.
+     */
+    public static function predispostoDa(VersioneEsercizio $versione): ?string
+    {
+        return TesoriereInCarica::il($versione->created_at)?->utente->name;
     }
 
     /**
@@ -92,7 +103,10 @@ final class Deposito
     {
         $approvazione = 'approvato il '.Carbon::parse($istantanea['approvata_il'])->format('d/m/Y').' · versione '.$istantanea['versione'];
 
-        return 'Esercizio '.$istantanea['esercizio'].' · '.$approvazione.' · impronta '.self::improntaDi($istantanea);
+        // Un'istantanea salvata prima del passaggio di consegne non ha la chiave e non stampa niente: il file rifatto resta uguale a quello depositato.
+        $predisposto = ($istantanea['predisposto_da'] ?? null) === null ? '' : ' · predisposto da '.$istantanea['predisposto_da'];
+
+        return 'Esercizio '.$istantanea['esercizio'].' · '.$approvazione.$predisposto.' · impronta '.self::improntaDi($istantanea);
     }
 
     /** L'istantanea del deposito, solo se l'esercizio è depositato: da lì si leggono i prospetti (#12, #18). */
@@ -110,7 +124,7 @@ final class Deposito
     public static function documenti(array $istantanea): array
     {
         $anno = $istantanea['esercizio'];
-        $documenti = [['titolo' => 'Modello D · Rendiconto per cassa '.$anno, 'sezioni' => Tabelle::modelloD($istantanea['prospetti']['modello_d'], $istantanea['precedente'], $anno)]];
+        $documenti = [['titolo' => 'Modello D · Rendiconto per cassa '.$anno, 'sezioni' => Tabelle::modelloD($istantanea['prospetti']['modello_d'], $istantanea['precedente'], $anno, conAvvisi: false)]];
         foreach ($istantanea['prospetti']['raccolte']['raccolte'] ?? [] as $raccolta) {
             $documenti[] = ['titolo' => 'Raccolta fondi occasionale · '.$raccolta['nome'].' · '.$anno, 'sezioni' => Tabelle::raccolta($raccolta, $anno)];
         }
@@ -120,12 +134,14 @@ final class Deposito
 
     /**
      * Il PDF/A-1b: indice in prima pagina, il Modello D e gli allegati delle raccolte occasionali. Né l'ora né nulla che cambi da un'esecuzione all'altra:
-     * il file è funzione dell'istantanea, quindi quello scaricato prima dell'invio e quello di dopo dicono la stessa cosa. Nessun nome di persona (storia 143).
+     * il file è funzione dell'istantanea, quindi quello scaricato prima dell'invio e quello di dopo dicono la stessa cosa. L'unico nome di persona è «predisposto da» nel piede (decisione del passaggio di consegne, #70: la storia 143 di #33 chiede nessun nome).
      * Con le raccolte che non quadrano con C2 o senza la motivazione richiesta non c'è un PDF da depositare (422): l'approvazione lo impedisce già, qui si difende il file.
      */
     public static function pdf(array $istantanea): string
     {
         abort_unless(($istantanea['prospetti']['raccolte']['bloccanti'] ?? []) === [], 422, 'Le raccolte fondi occasionali non sono pronte per il deposito: '.implode(' ', $istantanea['prospetti']['raccolte']['bloccanti'] ?? []));
+        // Lo stesso rifiuto dell'approvazione (#91): una versione approvata prima di quel controllo, con imputazioni fuori dal prospetto, va riaperta e corretta.
+        abort_unless(($anomalie = $istantanea['prospetti']['modello_d']['anomalie']) === [], 422, 'Il Modello D approvato non è pronto per il deposito: '.implode(' ', $anomalie).' Riapri l’esercizio, correggi e approva di nuovo.');
         $anno = $istantanea['esercizio'];
         $impostazioni = $istantanea['impostazioni'];
         $approvazione = 'Approvato il '.Carbon::parse($istantanea['approvata_il'])->format('d/m/Y').' · versione '.$istantanea['versione'];
@@ -159,6 +175,11 @@ final class Deposito
             $versione = VersioneEsercizio::where('esercizio', $anno)->where('numero', $dati->versione)->lockForUpdate()->firstOrFail();
             if ($data < $versione->approvata_il->toDateString() || $data > today()->toDateString()) {
                 self::rifiuta('data', "La data dell'invio va dall'approvazione ({$versione->approvata_il->format('d/m/Y')}) a oggi.");
+            }
+
+            // Come l'approvazione e il PDF (#91): una versione approvata prima di quel controllo, con imputazioni fuori dal prospetto, non si deposita; si riapre e si corregge.
+            if (($anomalie = $versione->istantanea['modello_d']['anomalie']) !== []) {
+                self::rifiuta('modello_d', 'Il Modello D approvato non è pronto per il deposito: '.implode(' ', $anomalie).' Riapri l’esercizio, correggi e approva di nuovo.');
             }
 
             // Il PDF firmato e inviato porta «da inserire» al loro posto, e dopo il deposito non si rifà.

@@ -156,6 +156,25 @@ class AperturaSaldiTest extends TestCase
         $this->actingAs($this->tesoriere)->post('/conti', $this->nuovoConto('Cassa nuova', '0', '2026-01-01'))->assertSessionHasNoErrors();
     }
 
+    /** #91: dal 2027 la chiusura dell'anno prima non è nello storico ma nei conti: un conto che si apre al 1/1 con un saldo non avrebbe nulla con cui tornare. */
+    public function test_dal_2027_un_conto_nuovo_al_primo_gennaio_parte_da_zero_e_uno_aperto_dopo_no(): void
+    {
+        $this->travelTo('2027-01-10 10:00');
+
+        $this->actingAs($this->tesoriere)->post('/conti', $this->nuovoConto('Cassa nuova', '5,00', '2027-01-01'))->assertSessionHasErrors('saldo_iniziale');
+        $this->assertSame(0, Conto::where('nome', 'Cassa nuova')->count());
+        $this->actingAs($this->tesoriere)->post('/conti', $this->nuovoConto('Cassa nuova', '0', '2027-01-01'))->assertSessionHasNoErrors();
+        $this->actingAs($this->tesoriere)->post('/conti', $this->nuovoConto('Cassa estate', '5,00', '2027-06-02'))->assertSessionHasNoErrors();
+        // Spostato al 1/1 con un saldo: lo stesso.
+        $estate = Conto::where('nome', 'Cassa estate')->firstOrFail();
+        $this->actingAs($this->tesoriere)->put('/conti/'.$estate->id, $this->nuovoConto('Cassa estate', '5,00', '2027-01-01'))->assertSessionHasErrors('saldo_iniziale');
+        // Aperto a zero e poi corretto con un saldo: lo stesso.
+        $nuova = Conto::where('nome', 'Cassa nuova')->firstOrFail();
+        $this->actingAs($this->tesoriere)->put('/conti/'.$nuova->id, $this->nuovoConto('Cassa nuova', '5,00', '2027-01-01'))->assertSessionHasErrors('saldo_iniziale');
+        $this->assertSame(0, $nuova->fresh()->saldo_iniziale);
+        $this->actingAs($this->tesoriere)->put('/conti/'.$nuova->id, $this->nuovoConto('Cassa nuova 2', '0', '2027-01-01'))->assertSessionHasNoErrors(); // il nome non è un saldo
+    }
+
     public function test_creare_o_modificare_un_conto_al_primo_gennaio_blocca_prima_i_dati_dell_esercizio_e_poi_il_conto(): void
     {
         $query = [];

@@ -191,7 +191,36 @@ class ApprovazioneEsercizioTest extends TestCase
         $this->assertSame($fissato, DatiEsercizio::per(2026)->criterio_secondarieta);
     }
 
-    public function test_l_elenco_di_controllo_informa_senza_bloccare(): void
+    public function test_un_giroconto_a_cavallo_d_anno_non_impedisce_l_approvazione_ma_e_spiegato_nell_avviso(): void
+    {
+        $this->esercizio2026();
+        $banca = Conto::factory()->create(['nome' => 'Banca', 'tipo' => 'banca', 'riga_modello_d' => 'depositi', 'aperto_il' => '2026-01-01', 'saldo_iniziale' => 100000]);
+        $uscita = Movimento::factory()->create(['conto_id' => $banca->id, 'verso' => 'uscita', 'importo' => 20000, 'data' => '2026-12-31', 'inserito_da' => $this->tesoriere->id, 'stato' => 'confermato']);
+        $entrata = Movimento::factory()->create(['conto_id' => $this->cassa->id, 'verso' => 'entrata', 'importo' => 20000, 'data' => '2027-01-02', 'inserito_da' => $this->tesoriere->id, 'stato' => 'confermato']);
+        Giroconto::create(['uscita_id' => $uscita->id, 'entrata_id' => $entrata->id, 'regola' => 'prova', 'confermato_da' => $this->tesoriere->id, 'confermato_il' => now()]);
+
+        $this->come($this->tesoriere)->get('/esercizi/2026/approvazione')->assertOk()
+            ->assertSee('differenza di -200,00 €')
+            ->assertSee('Giroconti a cavallo d’anno', false)
+            ->assertSee('uscita di 200,00 € del 31/12/2026 su «Banca»', false)
+            ->assertSee('l’altra metà è del 02/01/2027', false)
+            ->assertDontSee('approvazione-bloccanti', false);
+
+        $this->approva()->assertSessionHasNoErrors();
+        $this->assertSame('approvato', DatiEsercizio::per(2026)->stato);
+        $this->assertSame(1, VersioneEsercizio::count());
+    }
+
+    public function test_un_conto_aperto_il_2_gennaio_con_un_saldo_fa_avvisare_che_la_liquidita_iniziale_non_e_la_chiusura(): void
+    {
+        $this->esercizio2026();
+        Conto::factory()->create(['nome' => 'Banca nuova', 'tipo' => 'banca', 'riga_modello_d' => 'depositi', 'aperto_il' => '2027-01-02', 'saldo_iniziale' => 5000]);
+
+        $this->come($this->tesoriere)->get('/esercizi/2027/approvazione')->assertOk()
+            ->assertSee('La liquidità iniziale del 2027 (500,00 €) non è la chiusura del 2026 (450,00 €)', false);
+    }
+
+    public function test_l_elenco_di_controllo_avvisa_che_il_modello_d_non_quadra_ma_non_blocca_l_approvazione(): void
     {
         $this->imputa('uscita', 5000, '2026-03-01', 'Acquisti per la somministrazione', 'A', 'proposto'); // proposto, e senza giustificativo
         Movimento::factory()->create(['conto_id' => $this->cassa->id, 'verso' => 'uscita', 'importo' => 700, 'data' => '2026-03-02', 'inserito_da' => $this->tesoriere->id, 'stato' => 'da_classificare']);
@@ -199,10 +228,32 @@ class ApprovazioneEsercizioTest extends TestCase
         $this->come($this->tesoriere)->get('/esercizi/2026/approvazione')->assertOk()
             ->assertSee('1 movimento è da classificare')
             ->assertSee('2 spese sono senza giustificativo')
-            ->assertSee('Informa, non blocca');
+            ->assertSee('Informa, non blocca')
+            ->assertSee('Non quadra: la liquidità è passata da 0,00 € a -57,00 €')
+            ->assertDontSee('approvazione-bloccanti', false);
 
-        $this->approva()->assertRedirect();
+        // Il denaro uscito dalla cassa e non ancora classificato fa saltare la quadratura: un avviso, non un rifiuto (#91). Si ferma solo ciò che sta fuori dal prospetto.
+        $this->approva()->assertSessionHasNoErrors();
         $this->assertSame('approvato', DatiEsercizio::per(2026)->stato);
+    }
+
+    public function test_spese_senza_giustificativo_non_bloccano_se_il_modello_d_quadra(): void
+    {
+        $this->imputa('uscita', 5000, '2026-03-01', 'Acquisti per la somministrazione'); // confermato, senza giustificativo
+
+        $this->approva()->assertSessionHasNoErrors();
+        $this->assertSame('approvato', DatiEsercizio::per(2026)->stato);
+    }
+
+    public function test_un_modello_d_con_imputazioni_fuori_dal_prospetto_non_si_approva(): void
+    {
+        $this->esercizio2026();
+        \DB::table('voci_modello_d')->where('esercizio', 2026)->where('area', 'A')->where('tipologia_id', Tipologia::where('nome', 'Somministrazione')->value('id'))->delete();
+
+        $this->come($this->tesoriere)->get('/esercizi/2026/approvazione')->assertOk()->assertSee('senza voce Modello D');
+        $this->approva()->assertSessionHasErrors('modello_d');
+        $this->assertStringContainsString('non sono nel prospetto', session('errors')->first('modello_d'));
+        $this->assertSame(0, VersioneEsercizio::count());
     }
 
     public function test_un_giroconto_non_e_una_spesa_senza_giustificativo(): void
@@ -548,7 +599,9 @@ class ApprovazioneEsercizioTest extends TestCase
         foreach ($pagine as $pagina) {
             $this->come($this->tesoriere)->get($pagina)->assertOk()->assertDontSeeText('è già approvato');
         }
+        $movimento->forceFill(['stato' => 'confermato'])->save(); // un proposto non quadra con la cassa e non si approva (#91)
         $this->approva()->assertRedirect();
+        $movimento->forceFill(['stato' => 'proposto'])->save(); // com'era: la modifica è dell'autore di un movimento non ancora confermato
         foreach ($pagine as $pagina) {
             $this->come($this->tesoriere)->get($pagina)->assertOk()->assertSeeText('L’esercizio 2026 è già approvato: la modifica è ammessa');
         }
@@ -556,7 +609,8 @@ class ApprovazioneEsercizioTest extends TestCase
 
     public function test_un_esercizio_depositato_non_ammette_l_eliminazione_di_un_movimento(): void
     {
-        $manuale = Movimento::factory()->create(['conto_id' => $this->cassa->id, 'verso' => 'uscita', 'importo' => 500, 'data' => '2026-03-01', 'manuale' => true, 'inserito_da' => $this->tesoriere->id, 'stato' => 'confermato']);
+        $manuale = $this->imputa('uscita', 500, '2026-03-01', 'Utenze', 'E')->movimento; // con l'imputazione: la cassa e il Modello D tornano e l'esercizio si approva (#91)
+        $manuale->forceFill(['manuale' => true])->save();
         $this->approva()->assertSessionHasNoErrors();
 
         $this->come($this->tesoriere)->post("/movimenti/{$manuale->id}/eliminazione", ['motivazione' => 'Doppione'])->assertRedirect()->assertSessionHasNoErrors();

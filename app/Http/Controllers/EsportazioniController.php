@@ -16,6 +16,7 @@ use App\Models\DatiEsercizio;
 use App\Models\EsercizioStorico;
 use App\Models\ImpostazioniAssociazione;
 use App\Models\RegistroAccesso;
+use App\Models\TesoriereInCarica;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Str;
@@ -55,7 +56,9 @@ class EsportazioniController extends Controller
 
     /**
      * Il rendiconto e la relazione di una raccolta fondi occasionale da soli (#61), in PDF e XLSX: quelli che il PDF di deposito allega, scaricabili anche separatamente.
-     * Come la pagina: depositato dall'istantanea, altrimenti dal vivo. Il nome tiene `Raccolta_<anno>_` all'inizio (il registro degli accessi legge l'anno dal secondo pezzo).
+     * Come la sua pagina (`Raccolte::vista`): dall'approvazione in poi la versione approvata, poi l'istantanea del deposito, altrimenti dal vivo. Modello D e rendiconto invece, da approvati,
+     * restano dal vivo con la frase sulle differenze (storia 131, #59): il rendiconto e la relazione di una raccolta sono il documento che l'assemblea ha visto e non hanno quella frase (#91).
+     * Il nome tiene `Raccolta_<anno>_` all'inizio (il registro degli accessi legge l'anno dal secondo pezzo).
      */
     public function raccolta(Request $request, int $anno, int $iniziativa, string $formato): Response
     {
@@ -112,7 +115,16 @@ class EsportazioniController extends Controller
         $approvata = $storico || $proposte ? null : $situazione['versione'];
         $approvazione = $approvata ? 'Approvato il '.$approvata->approvata_il->format('d/m/Y').' · versione '.$approvata->numero : null;
         // Depositato (#60): intestazione e nome del file dalle impostazioni dell'istantanea, non da quelle di oggi; niente differenze (non c'è da confrontare).
-        $impostazioni = Deposito::salvata($anno)['impostazioni'] ?? ImpostazioniAssociazione::per($anno)?->only(['denominazione', 'codice_fiscale', 'numero_runts']) ?? [];
+        $depositata = Deposito::salvata($anno);
+        $impostazioni = $depositata['impostazioni'] ?? ImpostazioniAssociazione::per($anno)?->only(['denominazione', 'codice_fiscale', 'numero_runts']) ?? [];
+        // «Predisposto da» (#70): per un esercizio storico nessuno (non l'ha predisposto la tesoreria di adesso); depositato, il nome dell'istantanea (il file resta com'era); approvato, chi era in carica
+        // all'approvazione, come nel PDF di deposito; provvisorio, chi è in carica adesso.
+        $predispostoDa = match (true) {
+            $storico => null,
+            $depositata !== null => $depositata['predisposto_da'] ?? null,
+            $approvata !== null => Deposito::predispostoDa($approvata),
+            default => TesoriereInCarica::il($ora)?->utente->name,
+        };
         // Le differenze dalla versione approvata riguardano Modello D e rendiconto per l'assemblea: una raccolta non le ha (#61).
         $intestazione = Tabelle::intestazione($impostazioni, $titolo, $storico, $proposte, $ora, $approvazione, $prefisso !== 'Raccolta' && $approvata !== null && $situazione['differenze'] !== null && Differenze::presenti($situazione['differenze'], $prefisso === 'Rendiconto' ? ['rendiconto'] : ['voci', 'esiti']));
         if ($approvata?->depositata_il) {
@@ -120,7 +132,7 @@ class EsportazioniController extends Controller
         }
 
         if ($formato === 'pdf') {
-            return $this->scarica($request, Pdf::crea($titolo, $intestazione, $sezioni, Tabelle::piede($anno, $ora, $situazione['numero'], $storico || $approvata !== null), $largo), 'application/pdf', $this->nome($prefisso, $anno, 'pdf', $impostazioni['denominazione'] ?? null, $suffisso));
+            return $this->scarica($request, Pdf::crea($titolo, $intestazione, $sezioni, Tabelle::piede($anno, $ora, $situazione['numero'], $storico || $approvata !== null, $predispostoDa), $largo), 'application/pdf', $this->nome($prefisso, $anno, 'pdf', $impostazioni['denominazione'] ?? null, $suffisso));
         }
 
         $fogli = [$foglio => Tabelle::comeRighe($sezioni, $intestazione)];

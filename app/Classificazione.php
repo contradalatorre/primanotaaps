@@ -389,6 +389,15 @@ final class Classificazione
                 }
             }
 
+            // Una raccolta occasionale (C2) conta le tipologie con una riga dello schema delle raccolte (#61, #89): senza, la quadratura con C2 non torna e l'esercizio non si approva.
+            // Quello che il movimento ha già si può ripetere (come per gli elementi archiviati). Vale anche per regole, tabella di conversione e storico, che passano di qui e non propongono.
+            if ($tipologiaId !== null && $attivitaId !== null && $area === Area::C && ! isset($errori[$chiave('tipologia_id')]) && ! isset($errori[$chiave('attivita_id')])
+                && Attivita::find($attivitaId)?->raccolta === 'occasionale'
+                && ! $esistenti->contains(fn (Imputazione $e) => $e->tipologia_id === $tipologiaId && $e->attivita_id === $attivitaId && $e->area === Area::C)
+                && ! DB::table('righe_raccolta')->where(['esercizio' => $esercizio, 'tipologia_id' => $tipologiaId])->lockForUpdate()->exists()) { // con blocco, dopo quello del movimento: l'ordine di `Raccolte::impostaRiga`
+                $errori[$chiave('tipologia_id')] = "La tipologia «{$tipologia->nome}» non ha una riga dello schema delle raccolte fondi occasionali per il $esercizio: la si imposta dalla pagina «Righe delle raccolte» (dalle raccolte fondi occasionali).";
+            }
+
             $tag = array_map('intval', $riga['tag'] ?? []);
             foreach (Tag::whereIn('id', $tag)->get() as $t) {
                 if (! $scegliibile($t, 'tag', $t->id)) {

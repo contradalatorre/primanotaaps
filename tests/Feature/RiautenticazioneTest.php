@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Models\Ruolo;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Http;
 use Laravel\Socialite\Facades\Socialite;
 use Laravel\Socialite\Two\User as GoogleUser;
 use Tests\TestCase;
@@ -39,7 +38,6 @@ class RiautenticazioneTest extends TestCase
 
     public function test_dopo_un_accesso_google_si_gestiscono_gli_utenti_ma_non_dopo_un_ora(): void
     {
-        Http::fake(['oauth2.googleapis.com/*' => Http::response(['access_token' => 'x'])]);
         $this->amministratore();
         $this->googleCome();
         $this->get(route('accesso.ritorno'))->assertRedirect(route('home'));

@@ -95,4 +95,17 @@
             </ul>
         @endcan
     </section>
+
+    {{-- Il passaggio di consegne (#70): ciò che resta da chiudere dopo un passaggio. Le riserve e gli elementi compaiono qui finché non sono sciolte o segnati. --}}
+    <section aria-label="Passaggio di consegne" id="passaggio-stato">
+        <h2>Passaggio di consegne</h2>
+        <p>Tesoriere in carica: @if ($tesoriere) <strong>{{ $tesoriere->utente->name }}</strong>, dal {{ $tesoriere->dal->format('d/m/Y') }} @else <span class="avviso" role="status">nessuno indicato</span> @endif.</p>
+        <p>
+            {{ $riserveAperte->count() }} riserve aperte, {{ $elementiInSospeso->count() }} elementi esterni in sospeso.
+            @if ($riserveAperte->isNotEmpty() || $elementiInSospeso->isNotEmpty())
+                Un promemoria parte il primo di ogni mese al tesoriere in carica e agli Amministratori.
+                <a href="{{ route('passaggio.mostra', ($riserveAperte->first()?->passaggio ?? $elementiInSospeso->first()->passaggio)) }}" class="link">Apri il passaggio</a>
+            @endif
+        </p>
+    </section>
 @endsection

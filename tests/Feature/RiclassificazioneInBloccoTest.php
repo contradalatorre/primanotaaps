@@ -444,6 +444,70 @@ class RiclassificazioneInBloccoTest extends TestCase
         $this->assertDatabaseHas('registro_modifiche', ['oggetto_tipo' => 'esercizio', 'azione' => 'voce_tolta']);
     }
 
+    /** #91: conti e movimenti si bloccano prima della prima lettura semplice, che su MySQL (REPEATABLE READ) fotografa la transazione. */
+    public function test_l_applicazione_blocca_conti_e_movimenti_prima_della_prima_lettura_semplice(): void
+    {
+        $this->imputa('Utenze');
+        $cambio = $this->cambioFesta();
+        $dati = $this->modulo($cambio);
+
+        DB::enableQueryLog();
+        $this->come()->post('/riclassificazione', $dati)->assertSessionHasNoErrors();
+        $sql = collect(DB::getQueryLog())->pluck('query');
+        $bloccoDati = $sql->search(fn (string $s) => str_contains($s, 'dati_esercizio') && str_contains($s, 'for update'));
+        $bloccoMovimenti = $sql->search(fn (string $s) => str_contains($s, 'from `movimenti`') && str_contains($s, 'for update'));
+        $primaLettura = $sql->search(fn (string $s, int $i) => $i > $bloccoDati && str_starts_with($s, 'select') && ! str_contains($s, 'for update'));
+
+        $this->assertNotFalse($bloccoDati);
+        $this->assertNotFalse($bloccoMovimenti);
+        $this->assertGreaterThan($bloccoMovimenti, $primaLettura, 'La fotografia non può essere presa prima dei blocchi');
+    }
+
+    /** #91: l'anteprima scrive il predefinito dell'iniziativa prima delle imputazioni, nell'ordine dell'applicazione (che li blocca in lettura così): niente deadlock tra le due. */
+    public function test_l_anteprima_scrive_il_predefinito_prima_delle_imputazioni(): void
+    {
+        $this->imputa('Utenze');
+        DB::enableQueryLog();
+
+        $this->come()->get('/riclassificazione/anteprima?'.http_build_query($this->cambioFesta()))->assertOk();
+
+        $scritture = collect(DB::getQueryLog())->pluck('query')->filter(fn (string $s) => str_starts_with($s, 'update'))->values();
+        $predefinito = $scritture->search(fn (string $s) => str_contains($s, '`iniziativa_esercizio`'));
+        $imputazioni = $scritture->search(fn (string $s) => str_contains($s, '`imputazioni`'));
+        $this->assertNotFalse($predefinito);
+        $this->assertLessThan($imputazioni, $predefinito);
+    }
+
+    /** #91: l'anteprima non scrive nulla, nemmeno la riga vuota dei dati di un esercizio qualsiasi (la crea solo l'applicazione, e solo per l'esercizio che cambia). */
+    public function test_l_anteprima_non_crea_righe_dei_dati_dell_esercizio(): void
+    {
+        $prima = DatiEsercizio::count();
+
+        $this->come()->get('/riclassificazione/anteprima?'.http_build_query($this->cambioFesta(anno: 2031)))->assertSessionHasErrors('area'); // il 2031 non ha un predefinito
+        $this->come()->get('/riclassificazione/anteprima?'.http_build_query($this->cambioVoce('Utenze', 'E', 'E5', 2031)))->assertSessionHasErrors('esercizio');
+        $this->come()->get('/riclassificazione/anteprima?'.http_build_query($this->cambioFesta()))->assertOk();
+        $this->come()->get('/riclassificazione/anteprima?'.http_build_query($this->cambioVoce('Utenze', 'E', 'E5')))->assertOk();
+
+        $this->assertSame($prima, DatiEsercizio::count());
+    }
+
+    /** #91: cambia solo l'attività, nella stessa area: regole e righe di conversione con la vecchia attività continuano a proporla, e si elencano. */
+    public function test_se_cambia_solo_l_attivita_si_elencano_regole_e_conversioni_con_la_vecchia(): void
+    {
+        $this->imputa('Utenze');
+        $tipologia = Tipologia::where('nome', 'Utenze')->firstOrFail();
+        $vecchia = Attivita::where('nome', 'Lettera i (art. 5 CTS)')->firstOrFail();
+        $nuova = Attivita::where('area', 'A')->where('id', '!=', $vecchia->id)->orderBy('id')->firstOrFail();
+        $regola = fn (string $nome, ?int $attivita) => Regola::create(['nome' => $nome, 'posizione' => 1, 'tipologia_id' => $tipologia->id, 'iniziativa_id' => $this->festa->id, 'area' => 'A', 'attivita_id' => $attivita]);
+        $regola('Con la vecchia attività', $vecchia->id);
+        $regola('Con un’altra attività', $nuova->id);
+        ConversioneCausale::query()->delete();
+        ConversioneCausale::create(['causale' => 'Causale con la vecchia', 'chiave' => 'causale con la vecchia', 'verso' => 'uscita', 'tipologia_id' => $tipologia->id, 'iniziativa_id' => $this->festa->id, 'area' => 'A', 'attivita_id' => $vecchia->id]);
+
+        $this->come()->get('/riclassificazione/anteprima?'.http_build_query($this->cambioFesta('A', $nuova->nome)))->assertOk()
+            ->assertSee('Con la vecchia attività')->assertSee('Causale con la vecchia')->assertDontSee('Con un’altra attività');
+    }
+
     public function test_la_tabella_di_un_esercizio_non_ancora_aperto_non_si_cambia_prima_dell_apertura(): void
     {
         $cambio = $this->cambioVoce('Utenze', 'E', 'E5', 2027); // il 2027 non ha voci, il 2026 sì: una riga sola impedirebbe la copia dell'apertura
