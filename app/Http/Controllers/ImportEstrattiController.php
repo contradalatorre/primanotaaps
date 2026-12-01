@@ -183,8 +183,10 @@ class ImportEstrattiController extends Controller
         if ($esito) {
             Storage::disk('local')->delete($esito[1]);
             $import = $esito[0];
-            // L'automatismo dell'AI (#66, spento di serie): dopo l'import e fuori dalla sua transazione, e mai in modo da farlo fallire.
-            SuggerimentiAi::dopoUnImport($request->user(), $import->movimenti()->orderBy('id')->get());
+            // L'automatismo dell'AI (#66, spento di serie): a risposta data (le chiamate durano fino a 90 s l'una, e su Aruba la richiesta ha il suo limite di tempo),
+            // fuori dalla transazione e mai in modo da far fallire l'import. Una sola chiamata con un timeout breve avrebbe lasciato senza suggerimenti quasi tutti i movimenti.
+            $utente = $request->user();
+            app()->terminating(fn () => SuggerimentiAi::dopoUnImport($utente, $import->movimenti()->orderBy('id')->get()));
         }
 
         return redirect()->route('import.mostra', $import)->with('ok', $esito

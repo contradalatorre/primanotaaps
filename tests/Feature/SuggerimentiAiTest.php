@@ -383,6 +383,25 @@ class SuggerimentiAiTest extends TestCase
         $this->assertGreaterThan(0, Movimento::whereNotNull('proposta_ai')->count());
     }
 
+    /** Su Aruba tutto gira in una richiesta con il suo limite di tempo: l'import conferma subito, l'AI (fino a 90 s a chiamata) parte a risposta data. */
+    public function test_con_l_automatismo_acceso_l_ai_parte_dopo_la_risposta_dell_import(): void
+    {
+        Storage::fake('local');
+        $this->httpDaCapo(['api.anthropic.com/*' => $this->risposta([$this->suggerimento(1)])]);
+        ImpostazioniAssociazione::where('dal_esercizio', 2026)->update(['ai_automatico' => true]);
+        $conto = Conto::factory()->create(['tipo' => 'banca', 'nome' => 'Conto corrente 2', 'formato_import' => 'credit_agricole_csv', 'riga_modello_d' => 'depositi', 'aperto_il' => '2026-01-01', 'saldo_iniziale' => 120000]);
+        $this->actingAs($this->tesoriere)->post('/conti/'.$conto->id.'/import', ['estratto' => UploadedFile::fake()->createWithContent('e.csv', file_get_contents(base_path('tests/fixtures/credit-agricole/aprile-2026.csv')))]);
+        $chiamateAllaRisposta = null;
+        $this->app->terminating(function () use (&$chiamateAllaRisposta) { // registrata prima di quella dell'import: gira appena la risposta è partita
+            $chiamateAllaRisposta ??= count(Http::recorded());
+        });
+
+        $this->actingAs($this->tesoriere)->post('/import/'.ImportEstratto::latest('id')->first()->id.'/conferma')->assertRedirect()->assertSessionHas('ok');
+
+        $this->assertSame(0, $chiamateAllaRisposta);
+        Http::assertSent(fn (Request $r) => str_contains($r->url(), 'api.anthropic.com'));
+    }
+
     public function test_gli_esempi_dello_storico_vanno_mascherati_anche_senza_causale_e_su_paypal_il_nome_non_esce(): void
     {
         $this->httpDaCapo(['api.anthropic.com/*' => $this->risposta([$this->suggerimento(1)])]);

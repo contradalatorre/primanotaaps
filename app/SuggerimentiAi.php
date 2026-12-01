@@ -165,7 +165,7 @@ TESTO;
         return $esito;
     }
 
-    /** «Dopo un import», se l'Amministratore ha acceso l'automatismo: non fa mai fallire l'import. */
+    /** «Dopo un import», se l’Amministratore ha acceso l’automatismo: non fa mai fallire l’import. Lo chiama il controller a risposta data (`terminating`). */
     public static function dopoUnImport(User $utente, Collection $movimenti): void
     {
         if (! self::automatica() || ! $utente->puo(Permesso::ChiedereSuggerimentiAi)) {
