@@ -21,7 +21,7 @@ use Throwable;
 /**
  * I suggerimenti dell'AI (#66; decisioni di #9, #15, #27): per i movimenti senza proposta, e solo su richiesta di una persona (o dell'automatismo
  * dopo un import, spento di serie), chiede a Claude una classificazione. All'API arrivano solo data, importo, conto, causale e descrizione
- * mascherati (`Mascheratore`), il manuale ripulito dall'HTML, tipologie e iniziative attive e alcuni esempi mascherati dello storico: mai
+ * mascherati (`Mascheratore`), il manuale (con le spiegazioni delle tipologie) ripulito dall’HTML e mascherato, tipologie e iniziative attive e alcuni esempi mascherati dello storico: mai
  * note, giustificativi, IBAN, email o nomi di persone. La risposta è vincolata a uno schema JSON (tipologie del verso del movimento) e diventa una
  * proposta («proposto», fonte «AI: …») che una persona conferma una per una. Il resto dell'app non dipende da lei: senza chiave, col tetto di spesa
  * raggiunto o con un errore il movimento resta da classificare, con l'errore da mostrare e il «Riprova».
@@ -114,7 +114,7 @@ TESTO;
     public static function stima(Collection $movimenti): int
     {
         $consumo = ['token_input' => 0, 'token_output' => 0, 'token_cache_scritti' => 0, 'token_cache_letti' => 0];
-        $sistema = self::token(self::sistema());
+        $sistema = self::token(self::sistema(Mascheratore::degliUtenti()));
         $primo = true;
         foreach (self::candidati($movimenti)->take(self::MASSIMO)->groupBy('verso') as $verso => $gruppo) {
             $schema = self::token(json_encode(self::schema($verso)));
@@ -150,7 +150,7 @@ TESTO;
 
         $archivio = Storico::archivio();
         $mascheratore = Mascheratore::degliUtenti();
-        $sistema = self::sistema();
+        $sistema = self::sistema($mascheratore);
         foreach ($candidati->groupBy('verso') as $verso => $gruppo) {
             foreach ($gruppo->chunk(self::PER_RICHIESTA) as $blocco) {
                 if ($esito['errore'] !== null) { // uno stop (tetto, chiave, errore dell'API) vale per il resto: si segna e si va avanti
@@ -294,8 +294,8 @@ TESTO;
         return [$dati['suggerimenti'], null];
     }
 
-    /** Il testo uguale per ogni richiesta (così la cache lo riconosce): istruzioni, manuale senza HTML e iniziative attive. */
-    private static function sistema(): string
+    /** Il testo uguale per ogni richiesta (così la cache lo riconosce): istruzioni, manuale (con le spiegazioni delle tipologie) senza HTML e mascherato, e iniziative attive. */
+    private static function sistema(Mascheratore $mascheratore): string
     {
         $iniziative = Iniziativa::attive()->with('predefiniti')->orderBy('nome')->get()->map(function (Iniziativa $i) {
             $predefiniti = $i->predefiniti->sortByDesc('esercizio')->first();
@@ -303,7 +303,7 @@ TESTO;
             return '- '.$i->nome.($predefiniti ? ' (area '.$predefiniti->area->value.')' : '');
         })->join("\n");
 
-        return self::ISTRUZIONI."\n\n".ManualeSezione::testo(senzaHtml: true)."\n\n## Iniziative attive\n\n".($iniziative ?: '(nessuna)');
+        return self::ISTRUZIONI."\n\n".$mascheratore->maschera(ManualeSezione::testo(senzaHtml: true))."\n\n## Iniziative attive\n\n".($iniziative ?: '(nessuna)');
     }
 
     /** @return array<string,mixed> lo schema JSON della risposta per i movimenti di un verso: tipologie e iniziative sono elenchi chiusi */
