@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Esercizio\Deposito;
 use App\Models\Attivita;
 use App\Models\Conto;
 use App\Models\DatiEsercizio;
+use App\Models\ImpostazioniAssociazione;
 use App\Models\Imputazione;
 use App\Models\Iniziativa;
 use App\Models\ManualeSezione;
@@ -241,7 +243,7 @@ class ParereAiEsercizioTest extends TestCase
             $esito = collect($scenario['esiti'])->first(fn (array $e) => str_contains($e['etichetta'], '2-bis'));
             $this->assertSame(['non_rispettato', 'rispettato'], [$esito['prima'], $esito['dopo']]);
             $this->assertNotEmpty($scenario['voci']);
-            $this->assertContainsOnly('int', array_filter(array_merge(array_column($scenario['voci'], 'prima'), array_column($scenario['voci'], 'dopo')), fn ($v) => $v !== null));
+            $this->assertContainsOnlyInt(array_filter(array_merge(array_column($scenario['voci'], 'prima'), array_column($scenario['voci'], 'dopo')), fn ($v) => $v !== null));
 
             return true;
         });
@@ -328,6 +330,37 @@ class ParereAiEsercizioTest extends TestCase
         $this->assertStringContainsString('Festa in A7 o in C', $nota->testo);
         $this->assertDatabaseHas('registro_modifiche', ['oggetto_tipo' => 'nota_esercizio', 'oggetto_id' => $nota->id, 'azione' => 'archiviata']);
         $this->actingAs($this->tesoriere)->get('/esercizi/2026/test')->assertSeeText('Note archiviate');
+    }
+
+    public function test_dopo_il_deposito_le_note_restano_leggibili_senza_il_pulsante_per_chiederne_altre(): void
+    {
+        $this->httpDaCapo([]); // l'approvazione fa il backup sul drive (finto)
+        // Un esercizio che si approva e si deposita davvero (come in DepositoRuntsTest), con una nota già scritta.
+        foreach ([2026, 2027] as $dal) {
+            ImpostazioniAssociazione::updateOrCreate(['dal_esercizio' => $dal], ['denominazione' => 'Contrada La Torre', 'codice_fiscale' => '00000000000', 'numero_runts' => '12345']);
+        }
+        $this->imputa('entrata', 80000, 'Somministrazione', 'A', ['iniziativa_id' => $this->festa->id, 'attivita_id' => $this->letteraI->id], [], '2026-06-01');
+        $this->imputa('uscita', 35000, 'Acquisti per la somministrazione', 'A', ['iniziativa_id' => $this->festa->id, 'attivita_id' => $this->letteraI->id], [], '2026-06-02');
+        NotaEsercizio::create(['esercizio' => 2026, 'user_id' => $this->tesoriere->id, 'testo' => 'Parere di prova sulla Festa in A7 o in C', 'dati_partenza' => ['esercizio' => 2026], 'modello' => 'claude-opus-5-5']);
+        $this->travelTo('2027-04-20 10:00');
+        $this->flushSession();
+        $this->actingAs($this->tesoriere)->withSession(['auth.password_confirmed_at' => now()->unix()])->post('/esercizi/2026/approvazione', ['data' => '2027-04-20'])->assertSessionHasNoErrors();
+        $this->flushSession();
+        $this->actingAs($this->tesoriere)->withSession(['auth.password_confirmed_at' => now()->unix()])
+            ->post('/esercizi/2026/deposito', ['data' => '2027-04-20', 'impronta' => Deposito::impronta(2026)])->assertSessionHasNoErrors();
+        $this->assertSame('depositato', DatiEsercizio::per(2026)->stato);
+
+        $this->actingAs($this->tesoriere)->get('/esercizi/2026/test')->assertOk()
+            ->assertSeeText('Esiti al deposito')->assertSeeText('Festa in A7 o in C')->assertSeeText('Tina Verdi')->assertDontSeeText('Chiedi un parere all’AI');
+    }
+
+    public function test_con_l_interruttore_delle_proposte_il_pulsante_guarda_gli_stessi_dati_della_richiesta(): void
+    {
+        $this->esercizio(costiA: 30000); // con le sole confermate tutti i test sono rispettati
+        $proposto = $this->imputa('entrata', 20000, 'Corrispettivi da terzi', 'A', ['iniziativa_id' => $this->festa->id, 'attivita_id' => $this->letteraI->id], ['stato' => 'proposto', 'confermato_il' => null, 'confermato_da' => null]);
+        $this->assertSame('proposto', $proposto->movimento->stato);
+
+        $this->actingAs($this->tesoriere)->get('/esercizi/2026/test?proposte=1')->assertOk()->assertDontSeeText('Chiedi un parere all’AI');
     }
 
     public function test_nello_spazio_di_prova_l_ai_non_si_chiama(): void

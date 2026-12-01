@@ -32,7 +32,10 @@ class VerificheController extends Controller
     {
         // Depositato (#60): gli esiti dell'istantanea, non un ricalcolo.
         if ($salvata = Deposito::salvata($anno)) {
-            return view('esercizio.test-depositato', ['anno' => $anno, 'esiti' => Differenze::impronta($salvata['prospetti'])['esiti']]);
+            return view('esercizio.test-depositato', [
+                'anno' => $anno, 'esiti' => Differenze::impronta($salvata['prospetti'])['esiti'],
+                'parere' => ['impedimento' => null, 'note' => NotaEsercizio::dellEsercizio($anno)->with('autore', 'archiviataDa')->get()], // le note restano leggibili, senza pulsanti
+            ]);
         }
         $proposte = $request->boolean('proposte');
         $test = Verifiche::pagina($anno, $proposte);
@@ -48,7 +51,8 @@ class VerificheController extends Controller
             'confronto' => $test['confronto'],
             'annotazione' => ['proposta' => $proposta, 'salvata' => $dati->annotazione_in_calce, 'testo' => $dati->annotazione_in_calce ?? $proposta],
             'parere' => [
-                'impedimento' => ParereAi::impedimento($anno, $test), 'stima' => ParereAi::stima(),
+                // Il parere si calcola sulle sole imputazioni confermate: con l'interruttore delle proposte il pulsante guarda lo stesso test che guarda la richiesta.
+                'impedimento' => ParereAi::impedimento($anno, $proposte ? Verifiche::pagina($anno) : $test),
                 'note' => NotaEsercizio::dellEsercizio($anno)->with('autore', 'archiviataDa')->get(),
             ],
             'inAttesa' => Verifiche::inAttesa($anno),

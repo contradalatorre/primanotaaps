@@ -23,4 +23,5 @@
             </table>
         </div>
     </section>
+    @include('esercizio.parere-ai', ['depositato' => true])
 @endsection

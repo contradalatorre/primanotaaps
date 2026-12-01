@@ -58,7 +58,7 @@ final class ParereAi
     private const DA_CONFERMARE = ['Festa della Torre'];
 
     private const ISTRUZIONI = <<<'TESTO'
-Sei l'assistente della tesoreria di Contrada La Torre APS, un'associazione di promozione sociale. Il Tesoriere ti chiede un parere perché almeno uno dei test dell'esercizio (secondarietà delle attività diverse, art. 79 c. 2-bis sull'area A, art. 79 c. 5 sulla natura dell'ente, regime forfettario art. 86) è vicino alla soglia o non è rispettato. Segui il manuale di classificazione qui sotto e le regole dei test.
+Sei l'assistente della tesoreria di Contrada La Torre APS, un'associazione di promozione sociale. Il Tesoriere ti chiede un parere perché almeno uno dei test dell'esercizio (secondarietà delle attività diverse, art. 79 c. 2-bis sull'area A, art. 79 c. 5 sulla natura dell'ente, regime forfettario art. 86, soglie degli artt. 13, 30 e 31 sull'esercizio precedente) è vicino alla soglia o non è rispettato. Segui il manuale di classificazione qui sotto e le regole dei test.
 
 Ti arrivano i valori dei test, i totali dell'esercizio per area, attività, iniziativa e tipologia, le forzature della natura commerciale, i movimenti dubbi o di importo maggiore, e degli altri esercizi solo i totali. Gli importi sono centesimi interi (scrivi nel testo gli importi in euro). Gli scenari («scenari») li ha già calcolati l'app, sui dati veri: non ricalcolarli e non inventare cifre che non ci sono. Se uno scenario porta «non_calcolabile», dì che manca quel dato.
 
