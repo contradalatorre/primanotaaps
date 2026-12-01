@@ -109,6 +109,9 @@ class MascheratoreTest extends TestCase
         // altri separatori e formule (#93, revisione 1)
         yield 'due persone con il punto e virgola' => ['ORD: ROSSI MARIO; BIANCHI LUCA', 'ORD: [nome]; [nome]'];
         yield 'un campo con una formula dopo il punto e virgola' => ['ORD: ROSSI MARIO;BENEF: BIANCHI LUCA', 'ORD: [nome];BENEF: [nome]'];
+        yield 'un campo con un’etichetta qualunque dopo il punto e virgola' => ['ORD: ROSSI MARIO;DATA VALUTA: 28/04', 'ORD: [nome];DATA VALUTA: 28/04'];
+        yield 'un campo con un’etichetta di una parola' => ['ORD: ROSSI MARIO;INFO: SALDO', 'ORD: [nome];INFO: SALDO'];
+        yield 'una causale prima di una ditta' => ['ORD: QUOTA ACME SRL', 'ORD: QUOTA ACME SRL'];
         yield 'due persone con il trattino lungo' => ['ORD: ROSSI MARIO – BIANCHI LUCA', 'ORD: [nome] – [nome]'];
         yield 'due persone con E/O' => ['ORD: ROSSI MARIO E/O BIANCHI LUCA', 'ORD: [nome] E/O [nome]'];
         yield 'PER CONTO DI come formula' => ['BONIFICO PER CONTO DI VERDI ANNA', 'BONIFICO PER CONTO DI [nome]'];

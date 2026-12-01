@@ -32,10 +32,10 @@ final class Mascheratore
 
     /**
      * Tra due persone: «E», «E/O», «&», «PER CONTO DI», trattino con gli spazi (senza spazi il trattino è nel cognome doppio), oppure virgola, barra, punto e virgola o trattino lungo anche senza spazi.
-     * Non vale se segue un'altra formula: «ORD: ROSSI MARIO;BENEF: BIANCHI LUCA» sono due campi.
+     * Non vale se segue un'altra formula o un'etichetta (fino a tre parole e i due punti): «ORD: ROSSI MARIO;BENEF: BIANCHI LUCA», «;DATA VALUTA: …» sono due campi.
      * shortcut: restano fuori «+», «-BIANCHI» senza spazio prima, «(VERDI ANNA)» e un numero tra la formula e il nome («ORD: SOCIO 2026 ROSSI MARIO»): il nome che segue resta in chiaro, rischio residuo di #27; si aggiunge il formato che lo storico perde davvero.
      */
-    private const SEPARATORE = '(?:\s+(?:[eE]\/[oO]|[eE&\-]|(?i:per\s+conto\s+di))\s+|\s*[,\/;–—]\s*)(?!'.self::FORMULE.')';
+    private const SEPARATORE = '(?:\s+(?:[eE]\/[oO]|[eE&\-]|(?i:per\s+conto\s+di))\s+|\s*[,\/;–—]\s*)(?!'.self::FORMULE.'|(?:\p{L}+\.?\s+){0,2}\p{L}+\.?:)';
 
     /** Dove il nome finisce: parole che nei testi bancari seguono il nome, e non lo sono (nei testi tutto maiuscolo la maiuscola non le distingue dal nome). */
     private const FINE_DEL_NOME = [
