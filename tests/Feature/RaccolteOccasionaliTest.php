@@ -16,6 +16,7 @@ use App\Models\Iniziativa;
 use App\Models\LiberalitaNonMonetaria;
 use App\Models\Movimento;
 use App\Models\RaccoltaOccasionale;
+use App\Models\RegistroModifica;
 use App\Models\Regola;
 use App\Models\Tipologia;
 use App\Models\User;
@@ -448,6 +449,21 @@ class RaccolteOccasionaliTest extends TestCase
         $this->assertSame(0, LiberalitaNonMonetaria::count());
         $this->assertDatabaseHas('registro_modifiche', ['azione' => 'liberalita_tolta']);
         $this->come($this->tesoriere)->delete("$url/$id")->assertSessionHasErrors('liberalita'); // già tolta
+    }
+
+    public function test_descrizione_e_documento_di_una_liberalita_si_mascherano_al_salvataggio(): void
+    {
+        $this->raccoltaCheQuadra();
+        $this->utenteCon('Consigliere', [], ['name' => 'Giulia Bianchi']); // il dizionario del mascheratore sono gli utenti
+        $url = '/esercizi/2026/raccolte/'.$this->notte->id.'/liberalita';
+
+        $this->come($this->tesoriere)->post($url, ['descrizione' => 'Torta di Giulia Bianchi', 'quantita' => '1', 'valore' => '30,00', 'criterio' => 'Prezzo di listino', 'documento' => 'Lettera di BONIFICO DA Bianchi Giulia'])->assertSessionHasNoErrors();
+
+        $riga = LiberalitaNonMonetaria::sole();
+        $this->assertSame(['Torta di [nome]', 'Lettera di BONIFICO DA [nome]'], [$riga->descrizione, $riga->documento]);
+        $registro = RegistroModifica::where('azione', 'liberalita_aggiunta')->sole()->dopo['liberalita'];
+        $this->assertStringNotContainsString('Bianchi', $registro);
+        $this->come($this->tesoriere)->get('/esercizi/2026/raccolte/'.$this->notte->id)->assertSeeText('Torta di [nome]')->assertDontSeeText('Giulia Bianchi');
     }
 
     public function test_una_liberalita_non_si_toglie_dopo_l_approvazione_ne_se_si_puo_solo_vedere(): void
