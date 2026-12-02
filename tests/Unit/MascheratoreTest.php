@@ -139,6 +139,23 @@ class MascheratoreTest extends TestCase
         yield 'ORD.NR è un ordine' => ['ORD.NR.55 SALDO', 'ORD.NR.55 SALDO'];
         yield 'PER CONTO DI TERZI' => ['BONIFICO PER CONTO DI TERZI', 'BONIFICO PER CONTO DI TERZI'];
 
+        // TERZI è anche un cognome: si salva solo dopo «PER CONTO DI» (#94)
+        yield 'un cognome Terzi dopo E' => ['BONIFICO DA ROSSI MARIO E TERZI ANNA', 'BONIFICO DA [nome] E [nome]'];
+        yield 'un cognome Terzi subito dopo la formula' => ['ORD: TERZI MARIO', 'ORD: [nome]'];
+        yield 'un cognome Merenda dopo E' => ['ORD: ROSSI MARIO E MERENDA ANNA', 'ORD: [nome] E [nome]'];
+        yield 'PER CONTO DI TERZI dopo un nome' => ['ORD: ROSSI MARIO PER CONTO DI TERZI', 'ORD: [nome] PER CONTO DI TERZI'];
+        yield 'PER CONTO DI TERZI, poi una causale' => ['BONIFICO PER CONTO DI TERZI SALDO QUOTA', 'BONIFICO PER CONTO DI TERZI SALDO QUOTA'];
+
+        // dopo il punto e virgola, un nome di due parole e un’etichetta di una parola (#94)
+        yield 'due persone con il punto e virgola e CRO: in fondo' => ['ORD: ROSSI MARIO;BIANCHI LUCA CRO: 123', 'ORD: [nome];[nome] CRO: 123'];
+        yield 'due persone con il punto e virgola e TRN: in fondo' => ['ORD: ROSSI MARIO; NERI LUCA TRN: 77', 'ORD: [nome]; [nome] TRN: 77'];
+
+        // asd e ssd in fondo, e una parola di causale dentro il nome di un ente (#94)
+        yield 'ASD in fondo salva l’ente' => ['A FAVORE DI VIRTUS SIENA ASD', 'A FAVORE DI VIRTUS SIENA ASD'];
+        yield 'SSD in fondo salva l’ente' => ['BONIFICO DA POLISPORTIVA TORRE SSD', 'BONIFICO DA POLISPORTIVA TORRE SSD'];
+        yield 'una parola di causale dentro un ente con la sua forma' => ['ORD: AMICI DEL PALIO APS', 'ORD: AMICI DEL PALIO APS'];
+        yield 'soci dentro un ente con la sua forma' => ['BONIFICO DA AMICI DEI SOCI ODV', 'BONIFICO DA AMICI DEI SOCI ODV'];
+
         // rischi dichiarati con uno shortcut nel mascheratore: restano in chiaro
         yield 'rischio dichiarato: una causale prima di una seconda persona' => ['ORD: ROSSI MARIO / QUOTA ROSSI ANNA', 'ORD: [nome] / QUOTA ROSSI ANNA'];
         yield 'rischio dichiarato: una parola di prestazione fuori elenco, prima di una ditta' => ['ORD: ROSSI MARIO IMPIANTO ACME SRL', 'ORD: ROSSI MARIO IMPIANTO ACME SRL'];
@@ -213,6 +230,30 @@ class MascheratoreTest extends TestCase
         $due = $m->maschera('ORD: ROSSI MARIO/BIANCHI LUCA, VERDI ANNA GRUPPO PICCOLI SOCIO CONTRADA');
         $this->assertSame('ORD: [nome]/[nome], [nome] GRUPPO PICCOLI SOCIO CONTRADA', $due);
         $this->assertSame($due, $m->maschera($due));
+    }
+
+    /** Un utente con un nome di molte parole non deve far scoppiare il pattern (#94): i token si cercano uno a uno, in qualunque ordine. */
+    public function test_un_nome_di_cinque_o_sei_parole_si_maschera_in_qualunque_ordine_e_non_lancia(): void
+    {
+        $m = new Mascheratore(['Maria Giovanna Antonietta Rossi Bianchi', 'Anna Maria Luisa Chiara Elena Neri']);
+
+        $this->assertSame('Pagato da [nome] per cena', $m->maschera('Pagato da Maria Giovanna Antonietta Rossi Bianchi per cena'));
+        $this->assertSame('Pagato da [nome]', $m->maschera('Pagato da BIANCHI ROSSI ANTONIETTA MARIA GIOVANNA'));
+        $this->assertSame('[nome] e [nome]', $m->maschera('neri elena chiara luisa maria anna e Bianchi Rossi Maria Antonietta Giovanna'));
+        $this->assertSame('Neri Elena Chiara Luisa Maria', $m->maschera('Neri Elena Chiara Luisa Maria'), 'manca un token: non è il nome');
+        $this->assertSame('Maria Giovanna Antonietta Rossi', $m->maschera('Maria Giovanna Antonietta Rossi'), 'manca un token: non è il nome');
+        $this->assertSame('Rossi', $m->maschera('Rossi'));
+        $this->assertSame('x [nome] y', $m->maschera('x Giovanna Maria Antonietta Bianchi Rossi y'));
+    }
+
+    public function test_un_nome_con_token_ripetuti_o_un_nome_dentro_un_altro_si_maschera_per_intero(): void
+    {
+        $m = new Mascheratore(['Maria Rossi']);
+
+        $this->assertSame('[nome] Rossi', $m->maschera('Maria Rossi Rossi'));
+        $this->assertSame('Maria [nome]', $m->maschera('Maria Maria Rossi'));
+        $this->assertSame('[nome] [nome]', $m->maschera('Maria Rossi Rossi Maria'));
+        $this->assertSame('Maria Marianna Rossi', $m->maschera('Maria Marianna Rossi'));
     }
 
     public function test_un_nome_con_caratteri_speciali_nel_dizionario_non_rompe_la_ricerca(): void
