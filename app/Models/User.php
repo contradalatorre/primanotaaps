@@ -62,12 +62,23 @@ class User extends Authenticatable
     }
 
     /**
+     * Blocca i ruoli con la gestione utenti e le loro assegnazioni, nell'ordine degli id. Chi conta gli Amministratori lo fa prima di ogni lettura semplice
+     * della transazione: MySQL (REPEATABLE READ) fotografa alla prima, e una revoca arrivata dopo non si vedrebbe (#95).
+     */
+    public static function bloccaAmministratori(): void
+    {
+        $ruoli = Ruolo::whereJsonContains('permessi', Permesso::GestireUtenti->value)->orderBy('id')->lockForUpdate()->pluck('id');
+        Assegnazione::whereIn('ruolo_id', $ruoli)->orderBy('id')->lockForUpdate()->get();
+    }
+
+    /**
      * Esegue una modifica a ruoli o assegnazioni e la annulla se toglie la gestione utenti all'ultimo Amministratore
      * (senza scadenza: vedi `amministratoriAttivi`). Con zero Amministratori (avvio a freddo) non blocca niente.
      */
     public static function proteggendoUltimoAmministratore(Closure $modifica): mixed
     {
         return DB::transaction(function () use ($modifica) {
+            static::bloccaAmministratori();
             // Il lock serializza due modifiche contemporanee: senza, due Amministratori che si revocano a vicenda
             // contano ciascuno 2 nella propria istantanea e restano a 0.
             $primaAttivi = static::amministratoriAttivi()->lockForUpdate()->pluck('id')->count();

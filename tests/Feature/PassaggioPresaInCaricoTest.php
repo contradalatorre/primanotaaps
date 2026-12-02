@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Permesso;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Tests\ConDriveFinto;
@@ -220,6 +221,24 @@ class PassaggioPresaInCaricoTest extends TestCase
         $this->assertSame('consegnato', $this->passaggio->fresh()->stato);
         $this->assertSame($this->uscente->id, TesoriereInCarica::attuale()->user_id);
         $this->assertNull($this->passaggio->fresh()->istantanea);
+    }
+
+    /** #95: su MySQL (REPEATABLE READ) la prima lettura semplice fotografa la transazione: gli Amministratori si bloccano prima, o la guardia sull'ultimo conta su una fotografia vecchia. */
+    public function test_la_presa_in_carico_blocca_gli_amministratori_prima_della_prima_lettura_semplice(): void
+    {
+        $this->esito();
+        DB::enableQueryLog();
+
+        $this->firma($this->nuovo, 'passaggio.presa')->assertSessionHasNoErrors();
+
+        $sql = collect(DB::getQueryLog())->pluck('query');
+        $bloccoPassaggio = $sql->search(fn (string $s) => str_contains($s, 'from `passaggi_consegne`') && str_contains($s, 'for update'));
+        $bloccoAmministratori = $sql->search(fn (string $s) => str_starts_with($s, 'select * from `assegnazioni`') && str_contains($s, 'for update'));
+        $primaLettura = $sql->search(fn (string $s, int $i) => $i > $bloccoPassaggio && str_starts_with($s, 'select') && ! str_contains($s, 'for update'));
+
+        $this->assertNotFalse($bloccoPassaggio);
+        $this->assertNotFalse($bloccoAmministratori);
+        $this->assertGreaterThan($bloccoAmministratori, $primaLettura, 'La fotografia non può essere presa prima del blocco degli Amministratori');
     }
 
     public function test_riserve_del_nuovo_aperte_finche_non_le_scioglie_con_data_e_nota(): void
