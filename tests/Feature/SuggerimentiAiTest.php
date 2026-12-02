@@ -497,7 +497,8 @@ class SuggerimentiAiTest extends TestCase
         $this->assertGreaterThanOrEqual(SuggerimentiAi::costo(['token_output' => 4000]), $riservato);
     }
 
-    public function test_una_prenotazione_ferma_da_molto_non_consuma_il_tetto_e_una_recente_si(): void
+    /** #95: la chiamata partita e morta può essere stata pagata: la prenotazione ferma da molto diventa spesa (al massimo stimato), non si azzera. */
+    public function test_una_prenotazione_ferma_da_molto_diventa_spesa_e_una_recente_si_aspetta(): void
     {
         $this->httpDaCapo(['api.anthropic.com/*' => $this->risposta([$this->suggerimento(1)])]);
         $movimento = $this->movimento();
@@ -506,11 +507,26 @@ class SuggerimentiAiTest extends TestCase
         $this->chiedi();
         Http::assertNothingSent();
         $this->assertStringContainsString('tetto', $movimento->refresh()->proposta_ai['errore']);
+        $this->assertSame(600, (int) \DB::table('consumi_ai')->value('riservato'));
 
-        // Ferma da un'ora: un processo morto a metà, la prenotazione cade.
+        // Ferma da un'ora: un processo morto a metà. Non è più in corso ma i 6 € restano spesi, quindi il tetto è ancora superato.
         \DB::table('consumi_ai')->where('mese', '2026-06')->update(['updated_at' => now()->subHour()]);
         $this->chiedi();
+        Http::assertNothingSent();
+        $this->assertSame(0, (int) \DB::table('consumi_ai')->where('mese', '2026-06')->value('riservato'));
+        $this->assertSame(600, SuggerimentiAi::spesoNelMese());
+    }
+
+    public function test_una_prenotazione_ferma_da_molto_sotto_il_tetto_fa_passare_la_chiamata_e_resta_nella_spesa(): void
+    {
+        $this->httpDaCapo(['api.anthropic.com/*' => $this->risposta([$this->suggerimento(1)])]);
+        $this->movimento();
+        \DB::table('consumi_ai')->insert(['mese' => '2026-06', 'riservato' => 100, 'created_at' => now()->subHour(), 'updated_at' => now()->subHour()]);
+
+        $this->chiedi();
+
         Http::assertSentCount(1);
         $this->assertSame(0, (int) \DB::table('consumi_ai')->where('mese', '2026-06')->value('riservato'));
+        $this->assertGreaterThanOrEqual(100, SuggerimentiAi::spesoNelMese());
     }
 }

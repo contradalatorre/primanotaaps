@@ -74,9 +74,14 @@ final class ClienteAi
 
         return DB::transaction(function () use ($mese, $centesimi) {
             $riga = DB::table('consumi_ai')->where('mese', $mese)->lockForUpdate()->first();
-            // Una chiamata dura al più `$timeout` secondi: una prenotazione ferma da molto di più è di un processo morto a metà, e non deve consumare il tetto per tutto il mese.
+            // Una chiamata dura al più `$timeout` secondi: una prenotazione ferma da molto di più è di un processo morto a metà. Non è più in corso, ma la chiamata può essere partita
+            // e pagata: diventa spesa, al massimo stimato (#95). shortcut: la stima si scrive come token d'uscita (il prezzo più alto) per non aggiungere una colonna; i token di quel
+            // mese sono quindi per eccesso, quando serviranno veri si separa la colonna.
             if ($riga->riservato > 0 && now()->subMinutes(10)->greaterThan($riga->updated_at)) {
-                DB::table('consumi_ai')->where('mese', $mese)->update(['riservato' => 0]);
+                $prezzo = (int) config('services.anthropic.prezzi.output');
+                $equivalenti = intdiv($riga->riservato * 1_000_000 + $prezzo - 1, $prezzo);
+                DB::table('consumi_ai')->where('mese', $mese)->update(['token_output' => DB::raw('token_output + '.$equivalenti), 'riservato' => 0]);
+                $riga->token_output += $equivalenti;
                 $riga->riservato = 0;
             }
             if (SuggerimentiAi::costo($riga) + $riga->riservato + $centesimi > SuggerimentiAi::tetto()) {
