@@ -10,6 +10,7 @@ use App\Models\Conto;
 use App\Models\Errore;
 use App\Models\Passaggio;
 use App\Models\PassaggioRiserva;
+use App\Models\RegistroAccesso;
 use App\Models\Ruolo;
 use App\Models\TesoriereInCarica;
 use App\Models\User;
@@ -135,6 +136,19 @@ class PassaggioPresaInCaricoTest extends TestCase
         }
         $this->actingAs($consigliere)->get(route('passaggio.istantanea', $passaggio))->assertOk()->assertHeader('Content-Type', 'application/pdf')
             ->assertDownload('passaggio-di-consegne-2027-03-01.pdf');
+    }
+
+    /** #95: il PDF dell'istantanea contiene l'elenco di chi ha accesso: scaricarlo è un'esportazione e va nel registro degli accessi. */
+    public function test_lo_scaricamento_del_pdf_dell_istantanea_va_nel_registro_degli_accessi(): void
+    {
+        $this->esito();
+        $this->firma($this->nuovo, 'passaggio.presa');
+        $this->assertSame(0, RegistroAccesso::where('evento', 'esportazione_passaggio_pdf')->count());
+
+        $this->actingAs($this->admin)->get(route('passaggio.istantanea', $this->passaggio))->assertOk();
+        $this->actingAs(User::factory()->create())->get(route('passaggio.istantanea', $this->passaggio))->assertNotFound(); // negato: non si registra
+
+        $this->assertSame([$this->admin->id], RegistroAccesso::where('evento', 'esportazione_passaggio_pdf')->pluck('user_id')->all());
     }
 
     public function test_se_il_drive_non_risponde_la_presa_in_carico_resta_valida_l_errore_e_nello_stato_del_sistema_e_si_riprova(): void
