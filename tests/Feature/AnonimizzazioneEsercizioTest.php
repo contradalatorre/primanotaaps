@@ -144,7 +144,7 @@ class AnonimizzazioneEsercizioTest extends TestCase
         $this->assertNotNull($dati->anonimizzato_il);
         $this->assertSame($this->admin->id, $dati->anonimizzato_da);
         $riga = RegistroModifica::where('azione', 'anonimizzazione')->sole();
-        $this->assertSame([$this->admin->id, 'dati_esercizio'], [$riga->user_id, $riga->oggetto_tipo]);
+        $this->assertSame([$this->admin->id, 'esercizio', 2016], [$riga->user_id, $riga->oggetto_tipo, $riga->oggetto_id]);
         $this->assertSame(2016, $riga->dopo['esercizio']);
         $this->assertSame(2, $riga->dopo['movimenti']); // anche l'eliminato
         $this->assertSame(1, $riga->dopo['note_cancellate']);

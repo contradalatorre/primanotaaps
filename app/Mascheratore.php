@@ -77,6 +77,9 @@ final class Mascheratore
     /** Al posto di un testo che il mascheratore non è riuscito a controllare (errore di PCRE): meglio omesso che in chiaro. Non contiene niente da mascherare, quindi un secondo passaggio lo lascia com'è. */
     public const TESTO_OMESSO = '[testo omesso]';
 
+    /** Su un conto PayPal la descrizione è il nome di chi paga: dove una persona non deve uscire (AI di #66, anonimizzazione di #69) si scrive questo, anche per chi non è nel dizionario. */
+    public const CONTROPARTE_PAYPAL = '[controparte PayPal]';
+
     /** @var list<array{0: string, 1: list<string>}> per ogni nome del dizionario: l'espressione che cerca una sequenza di sue parole e le sue parole, normalizzate e in ordine */
     private array $nomi = [];
 

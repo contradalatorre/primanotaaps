@@ -12,6 +12,8 @@ use App\Models\User;
 use App\Onboarding\Prova;
 use App\Permesso;
 use App\RegistroErrori;
+use Closure;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
@@ -25,6 +27,9 @@ final class Anonimizzazione
 {
     /** Anni dalla fine dell'esercizio (#27: «Conservazione»). */
     public const ANNI = 10;
+
+    /** I testi liberi di una raccolta occasionale (`RaccoltaOccasionale::CAMPI`): con quelli del suo registro. */
+    private const TESTI_RACCOLTA = ['occasione', 'beni_servizi', 'descrizione', 'luogo', 'modalita', 'finalita', 'dettaglio_costi', 'motivazione'];
 
     /**
      * L'ultimo esercizio finito da `ANNI` anni: il 31 dicembre di quell'anno più dieci anni è oggi o prima.
@@ -52,13 +57,18 @@ final class Anonimizzazione
     /**
      * La conferma dell'Amministratore (#27): importi e classificazione restano, la controparte resta il suo tipo (`tipo_controparte`: l'app non ha altro campo, il nome sta nella descrizione),
      * i nomi spariscono dalle descrizioni, dalle causali, dai riferimenti dei giustificativi, dalle note dell'esercizio (#67: testo e dati di partenza) e dal registro delle modifiche di quei movimenti, le note si cancellano (e le loro menzioni).
+     * Sui conti PayPal la descrizione è il nome di chi paga (colonna «Nome»), senza formule che il mascheratore riconosca e anche per chi non è un utente: diventa `[controparte PayPal]`, come per l'AI
+     * (`SuggerimentiAi::descrizione`), nei movimenti, nei conflitti di import e nel registro (#94).
+     * Anche il testo libero dell'anno: righe figurative, destinazioni dell'avanzo, raccolte occasionali e liberalità, motivazione di una riapertura, e le righe del registro di quegli oggetti e dell'esercizio (#94).
      * Vale anche per gli eliminati. Non è una scrittura di movimenti nel senso di #60: l'esercizio depositato resta depositato e la sua istantanea (versione approvata e deposito) non si tocca,
      * perché non ha mai nomi di persone fisiche (#27, «Esportazioni»: Modello D, rendiconto e PDF di deposito non hanno un campo controparte) e le sue cifre sono ciò che la conservazione tiene.
      *
      * Dopo la conferma l'esercizio non si scrive più (`DatiEsercizio::controllaNonAnonimizzato`).
      * shortcut: il dizionario del mascheratore sono gli utenti (non c'è un'anagrafica dei soci) e non c'è un'anteprima. Da chiudere quando c'è l'anagrafica o se serve un'anteprima.
+     * shortcut: `annotazione_in_calce` (dati dell'esercizio) è testo libero e non si tocca: la scrive il Tesoriere sugli esiti dei test, e il suo testo precompilato non porta nomi.
      *
      * Si blocca la riga dei dati e i movimenti dell'anno, e solo dopo si legge (REPEATABLE READ); il permesso dell'Amministratore si rilegge a riga bloccata (`gestire_utenti`).
+     * Ogni riga che poi si riscrive si legge con blocco: una lettura semplice, su MySQL, vedrebbe la fotografia della transazione e non ciò che altri hanno scritto nel frattempo.
      *
      * @return array{esercizio: int, movimenti: int, note_cancellate: int, righe_registro: int}
      *
@@ -68,7 +78,7 @@ final class Anonimizzazione
     {
         $movimenti = collect();
         $blocca = function () use ($anno, &$movimenti) {
-            $movimenti = Movimento::withTrashed()->whereBetween('data', ["$anno-01-01", "$anno-12-31"])->orderBy('id')->lockForUpdate()->get(['id', 'descrizione', 'causale', 'motivazione_eliminazione']);
+            $movimenti = Movimento::withTrashed()->whereBetween('data', ["$anno-01-01", "$anno-12-31"])->orderBy('id')->lockForUpdate()->get(['id', 'conto_id', 'descrizione', 'causale', 'motivazione_eliminazione']);
         };
 
         // Prima, senza blocchi: `sottoBlocchi` crea la riga dei dati e un anno sbagliato non deve lasciarne una vuota. Il controllo che vale è quello sotto, a riga bloccata.
@@ -83,29 +93,32 @@ final class Anonimizzazione
             $mascheratore = Mascheratore::degliUtenti();
             $maschera = fn (?string $testo) => $testo === null ? null : $mascheratore->maschera($testo);
             $ids = $movimenti->pluck('id')->all();
+            // I movimenti dei conti PayPal: il formato di un conto non cambia, quindi i conti si leggono senza bloccarli (i conti si bloccano prima dei movimenti: bloccarli qui invertirebbe l'ordine).
+            $paypal = array_fill_keys($movimenti->whereIn('conto_id', DB::table('conti')->where('formato_import', 'paypal_csv')->pluck('id')->all())->pluck('id')->all(), true);
             foreach ($movimenti as $m) {
-                DB::table('movimenti')->where('id', $m->id)->update(['descrizione' => $maschera($m->descrizione), 'causale' => $maschera($m->causale), 'motivazione_eliminazione' => $maschera($m->motivazione_eliminazione), 'updated_at' => now()]);
+                DB::table('movimenti')->where('id', $m->id)->update([
+                    'descrizione' => isset($paypal[$m->id]) ? Mascheratore::CONTROPARTE_PAYPAL : $maschera($m->descrizione), 'causale' => $maschera($m->causale),
+                    'motivazione_eliminazione' => $maschera($m->motivazione_eliminazione), 'updated_at' => now(),
+                ]);
             }
             foreach (array_chunk($ids, 500) as $gruppo) {
-                foreach (DB::table('giustificativi')->whereIn('movimento_id', $gruppo)->get(['id', 'riferimento']) as $g) {
-                    DB::table('giustificativi')->where('id', $g->id)->update(['riferimento' => $maschera($g->riferimento)]);
-                }
-                foreach (DB::table('imputazioni')->whereIn('movimento_id', $gruppo)->whereNotNull('forzatura_motivazione')->get(['id', 'forzatura_motivazione']) as $i) {
-                    DB::table('imputazioni')->where('id', $i->id)->update(['forzatura_motivazione' => $maschera($i->forzatura_motivazione)]);
-                }
-                foreach (DB::table('import_conflitti')->whereIn('movimento_id', $gruppo)->get(['id', 'riga']) as $c) {
+                self::mascheraRighe(DB::table('giustificativi')->whereIn('movimento_id', $gruppo), ['riferimento'], $maschera);
+                self::mascheraRighe(DB::table('imputazioni')->whereIn('movimento_id', $gruppo)->whereNotNull('forzatura_motivazione'), ['forzatura_motivazione'], $maschera);
+                foreach (DB::table('import_conflitti')->whereIn('movimento_id', $gruppo)->lockForUpdate()->get(['id', 'movimento_id', 'riga']) as $c) {
                     $riga = json_decode($c->riga, true);
-                    DB::table('import_conflitti')->where('id', $c->id)->update(['riga' => json_encode(array_merge($riga, array_map($maschera, array_intersect_key($riga, ['descrizione' => 1, 'causale' => 1]))), JSON_UNESCAPED_UNICODE)]);
+                    $nuova = array_map($maschera, array_intersect_key($riga, ['descrizione' => 1, 'causale' => 1]));
+                    if (isset($paypal[$c->movimento_id]) && array_key_exists('descrizione', $nuova)) {
+                        $nuova['descrizione'] = Mascheratore::CONTROPARTE_PAYPAL;
+                    }
+                    DB::table('import_conflitti')->where('id', $c->id)->update(['riga' => json_encode(array_merge($riga, $nuova), JSON_UNESCAPED_UNICODE)]);
                 }
             }
 
             // Gli esempi di classificazione (#43, #63) non hanno movimento: si riconoscono dalla data. Il dizionario è quello di adesso, non quello di quando furono caricati.
-            foreach (DB::table('esempi_classificazione')->whereBetween('data', ["$anno-01-01", "$anno-12-31"])->get(['id', 'descrizione', 'causale']) as $e) {
-                DB::table('esempi_classificazione')->where('id', $e->id)->update(['descrizione' => $maschera($e->descrizione), 'causale' => $maschera($e->causale)]);
-            }
+            self::mascheraRighe(DB::table('esempi_classificazione')->whereBetween('data', ["$anno-01-01", "$anno-12-31"]), ['descrizione', 'causale'], $maschera);
 
             // Le note dell'esercizio (#67) copiano descrizioni, causali e nomi dei conti: il modello rifiuta ogni modifica, quindi si passa dalla tabella.
-            foreach (DB::table('note_esercizio')->where('esercizio', $anno)->get(['id', 'testo', 'dati_partenza']) as $n) {
+            foreach (DB::table('note_esercizio')->where('esercizio', $anno)->lockForUpdate()->get(['id', 'testo', 'dati_partenza']) as $n) {
                 $partenza = json_decode($n->dati_partenza, true);
                 array_walk_recursive($partenza, function (&$valore) use ($maschera) {
                     $valore = is_string($valore) ? $maschera($valore) : $valore;
@@ -113,42 +126,83 @@ final class Anonimizzazione
                 DB::table('note_esercizio')->where('id', $n->id)->update(['testo' => $maschera($n->testo), 'dati_partenza' => json_encode($partenza, JSON_UNESCAPED_UNICODE)]);
             }
 
+            // Il testo libero dell'esercizio (#94): le scritture di questi dati passano dal blocco della riga dei dati, che qui è nostro.
+            self::mascheraRighe(DB::table('righe_figurative')->where('esercizio', $anno), ['descrizione'], $maschera);
+            self::mascheraRighe(DB::table('destinazioni_avanzo')->where('esercizio', $anno), ['descrizione', 'nota'], $maschera);
+            self::mascheraRighe(DB::table('versioni_esercizio')->where('esercizio', $anno), ['motivazione_riapertura'], $maschera);
+            $raccolte = self::mascheraRighe(DB::table('raccolte_occasionali')->where('esercizio', $anno), self::TESTI_RACCOLTA, $maschera);
+            foreach (array_chunk($raccolte, 500) as $gruppo) {
+                self::mascheraRighe(DB::table('liberalita_non_monetarie')->whereIn('raccolta_id', $gruppo), ['descrizione', 'documento'], $maschera);
+            }
+
             $note = [];
             foreach (array_chunk($ids, 500) as $gruppo) {
-                array_push($note, ...DB::table('note')->where('oggetto_tipo', 'movimento')->whereIn('oggetto_id', $gruppo)->pluck('id')->all());
+                array_push($note, ...DB::table('note')->where('oggetto_tipo', 'movimento')->whereIn('oggetto_id', $gruppo)->lockForUpdate()->pluck('id')->all());
             }
             // Il registro delle modifiche è in sola aggiunta per ogni scrittura dell'app (il modello rifiuta update e delete); questa è l'unica eccezione, decisa in #27: si toglie il nome, non la riga.
+            $registro = fn (string $tipo) => DB::table('registro_modifiche')->where('oggetto_tipo', $tipo);
+            // Gli oggetti che si tolgono (una destinazione, una liberalità) non ci sono più nella tabella: le loro righe di registro si riconoscono dall'esercizio che portano.
+            $delAnno = fn (string $tipo) => $registro($tipo)->where(fn ($q) => $q->whereRaw("json_unquote(json_extract(prima, '\$.esercizio')) = ?", [(string) $anno])->orWhereRaw("json_unquote(json_extract(dopo, '\$.esercizio')) = ?", [(string) $anno]));
             $righe = 0;
             foreach (array_chunk($ids, 500) as $gruppo) {
-                $righe += self::ripulisciRegistro('movimento', $gruppo, ['descrizione', 'giustificativi'], $mascheratore, false);
+                $righe += self::ripulisciRegistro($registro('movimento')->whereIn('oggetto_id', $gruppo), ['descrizione', 'giustificativi'], $maschera, false, $paypal);
             }
             foreach (array_chunk($note, 500) as $gruppo) {
-                $righe += self::ripulisciRegistro('nota', $gruppo, ['testo'], $mascheratore, true);
+                $righe += self::ripulisciRegistro($registro('nota')->whereIn('oggetto_id', $gruppo), ['testo'], $maschera, true);
                 DB::table('note')->whereIn('id', $gruppo)->delete(); // le menzioni vanno con loro (chiave esterna a cascata)
             }
+            $righe += self::ripulisciRegistro($delAnno('destinazione_avanzo'), ['descrizione', 'nota'], $maschera);
+            $righe += self::ripulisciRegistro($delAnno('raccolta_occasionale'), [...self::TESTI_RACCOLTA, 'liberalita'], $maschera);
+            $righe += self::ripulisciRegistro($registro('esercizio')->where('oggetto_id', $anno), [], $maschera); // approvazione e riapertura: la motivazione
 
             $dati[$anno]->forceFill(['anonimizzato_il' => now(), 'anonimizzato_da' => $utente->id])->save();
             $esito = ['esercizio' => $anno, 'movimenti' => count($ids), 'note_cancellate' => count($note), 'righe_registro' => $righe];
-            RegistroModifica::registra($utente, $dati[$anno], 'anonimizzazione', null, $esito);
+            // Come approvazione e deposito: l'oggetto è l'esercizio (l'anno), non la riga dei dati.
+            RegistroModifica::create(['user_id' => $utente->id, 'oggetto_tipo' => 'esercizio', 'oggetto_id' => $anno, 'azione' => 'anonimizzazione', 'prima' => null, 'dopo' => $esito]);
 
             return $esito;
         }, Permesso::GestireUtenti, $blocca);
     }
 
     /**
-     * Toglie i nomi dalle righe del registro di questi oggetti: le `$chiavi` dei valori prima e dopo si mascherano (o, con `$cancella`, si svuotano: il testo di una nota), e la motivazione,
-     * che è testo libero, si maschera.
+     * Le colonne di testo di queste righe si mascherano (con blocco: si leggono per riscriverle). Tocca solo le righe che cambiano.
      *
-     * @param  list<int>  $ids
+     * @param  list<string>  $colonne
+     * @return list<int> gli `id` delle righe lette
+     */
+    private static function mascheraRighe(Builder $righe, array $colonne, Closure $maschera): array
+    {
+        $ids = [];
+        foreach ($righe->lockForUpdate()->get(['id', ...$colonne]) as $riga) {
+            $ids[] = $riga->id;
+            $nuove = [];
+            foreach ($colonne as $colonna) {
+                if ($riga->$colonna !== null && ($testo = $maschera($riga->$colonna)) !== $riga->$colonna) {
+                    $nuove[$colonna] = $testo;
+                }
+            }
+            if ($nuove !== []) {
+                DB::table($righe->from)->where('id', $riga->id)->update($nuove);
+            }
+        }
+
+        return $ids;
+    }
+
+    /**
+     * Toglie i nomi da queste righe del registro: le `$chiavi` dei valori prima e dopo si mascherano (o, con `$cancella`, si svuotano: il testo di una nota), e la motivazione,
+     * che è testo libero, si maschera. Per gli oggetti in `$paypal` (id => true) la descrizione è `[controparte PayPal]`.
+     *
      * @param  list<string>  $chiavi
+     * @param  array<int, true>  $paypal
      * @return int le righe cambiate
      */
-    private static function ripulisciRegistro(string $tipo, array $ids, array $chiavi, Mascheratore $mascheratore, bool $cancella): int
+    private static function ripulisciRegistro(Builder $righe, array $chiavi, Closure $maschera, bool $cancella = false, array $paypal = []): int
     {
         $cambiate = 0;
-        foreach (DB::table('registro_modifiche')->where('oggetto_tipo', $tipo)->whereIn('oggetto_id', $ids)->get(['id', 'prima', 'dopo', 'motivazione']) as $riga) {
+        foreach ($righe->lockForUpdate()->get(['id', 'oggetto_id', 'prima', 'dopo', 'motivazione']) as $riga) {
             $nuova = [];
-            if ($riga->motivazione !== null && ($motivazione = $mascheratore->maschera($riga->motivazione)) !== $riga->motivazione) {
+            if ($riga->motivazione !== null && ($motivazione = $maschera($riga->motivazione)) !== $riga->motivazione) {
                 $nuova['motivazione'] = $motivazione;
             }
             foreach (['prima', 'dopo'] as $colonna) {
@@ -156,7 +210,11 @@ final class Anonimizzazione
                 $cambiato = false;
                 foreach ($chiavi as $chiave) {
                     if (is_array($valori) && is_string($valori[$chiave] ?? null)) {
-                        $nuovo = $cancella ? null : $mascheratore->maschera($valori[$chiave]);
+                        $nuovo = match (true) {
+                            $cancella => null,
+                            $chiave === 'descrizione' && isset($paypal[$riga->oggetto_id]) => Mascheratore::CONTROPARTE_PAYPAL,
+                            default => $maschera($valori[$chiave]),
+                        };
                         $cambiato = $cambiato || $nuovo !== $valori[$chiave];
                         $valori[$chiave] = $nuovo;
                     }
