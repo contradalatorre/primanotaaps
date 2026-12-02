@@ -17,6 +17,7 @@ use App\Models\Tipologia;
 use App\Models\User;
 use App\Note;
 use App\Onboarding\Prova;
+use App\SuggerimentiAi;
 use GuzzleHttp\Promise\PromiseInterface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
@@ -437,7 +438,7 @@ class ParereAiEsercizioTest extends TestCase
     {
         $this->httpDaCapo(null);
         $this->esercizio(costiA: 8000);
-        $blocco = Cache::lock('suggerimenti-ai:test-2026', 60);
+        $blocco = Cache::lock(SuggerimentiAi::chiave('test-2026'), 60);
         $this->assertTrue($blocco->get());
 
         $this->chiedi()->assertSessionHasErrors('parere');
