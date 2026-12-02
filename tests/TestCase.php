@@ -10,6 +10,7 @@ use GuzzleHttp\Promise\Create;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Psr\Http\Message\RequestInterface;
 
 abstract class TestCase extends BaseTestCase
@@ -23,6 +24,10 @@ abstract class TestCase extends BaseTestCase
 
         // Gli stili si compilano a parte (npm run build, in CI): i test HTTP non ne hanno bisogno.
         $this->withoutVite();
+
+        // Lo storage non è quello vero (#95): un'anteprima di estratto lasciata in `storage/app/private/estratti` faceva fallire un altro test al giro dopo. Un test che
+        // vuole un altro disco lo rifà da sé con `Storage::fake`.
+        Storage::fake('local');
 
         // Nessuna chiamata a servizi esterni nei test (#88): ogni richiesta HTTP va simulata con `Http::fake`.
         // Il token di Google è sempre valido: dopo uno spostamento dell'orologio `VerificaAccountGoogle` lo chiede, anche per
