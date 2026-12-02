@@ -6,13 +6,17 @@ use App\Classificazione;
 use App\DatiPersonali\Anonimizzazione;
 use App\Models\Conto;
 use App\Models\DatiEsercizio;
+use App\Models\DestinazioneAvanzo;
 use App\Models\ImportConflitto;
 use App\Models\ImportEstratto;
 use App\Models\Imputazione;
 use App\Models\Movimento;
 use App\Models\Nota;
+use App\Models\RigaFigurativa;
 use App\Models\Tipologia;
 use App\Models\User;
+use App\Models\VersioneEsercizio;
+use App\Esercizio\SchemaModelloD;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -130,6 +134,32 @@ class EsercizioAnonimizzatoNonSiScriveTest extends TestCase
         $this->put("/note/{$nota->id}", ['testo' => 'Pagato da Giulia Bianchi'])->assertSessionHasErrors('testo');
 
         $this->assertSame(['Prima'], Nota::pluck('testo')->all());
+    }
+
+    public function test_i_dati_dell_esercizio_l_annotazione_e_la_riapertura_non_si_scrivono_su_un_esercizio_anonimizzato(): void
+    {
+        $this->movimento();
+        $this->anonimizza();
+        DB::table('dati_esercizio')->where('esercizio', 2026)->update(['stato' => 'approvato', 'versione' => 1]);
+        VersioneEsercizio::create(['esercizio' => 2026, 'numero' => 1, 'approvata_il' => '2027-01-10', 'criterio_secondarieta' => 'A', 'esito_secondarieta' => 'rispettato', 'stato_2bis' => 'pareggio', 'istantanea' => []]);
+        $figurativa = RigaFigurativa::create(['esercizio' => 2026, 'tipo' => 'provento', 'area' => 'B', 'descrizione' => 'Ore di volontariato', 'importo' => 1000]);
+        $destinazione = DestinazioneAvanzo::create(['esercizio' => 2026, 'descrizione' => 'Fondo', 'importo' => 1000]);
+        $this->actingAs($this->tesoriere);
+        $areaFigurativa = array_key_first(SchemaModelloD::figurativi());
+
+        $this->put('/esercizi/2026/dati', ['criterio_riparto' => 'costi_diretti', 'dipendenti_medi' => '3'])->assertSessionHasErrors('stato');
+        $this->post('/esercizi/2026/dati/figurativi', ['tipo' => 'provento', 'area' => $areaFigurativa, 'descrizione' => 'Giulia Bianchi', 'importo' => '10,00'])->assertSessionHasErrors('stato');
+        $this->delete("/esercizi/2026/dati/figurativi/{$figurativa->id}")->assertSessionHasErrors('stato');
+        $this->post('/esercizi/2026/dati/destinazione', ['descrizione' => 'Giulia Bianchi', 'importo' => '10,00'])->assertSessionHasErrors('stato');
+        $this->delete("/esercizi/2026/dati/destinazione/{$destinazione->id}")->assertSessionHasErrors('stato');
+        $this->put('/esercizi/2026/test/annotazione', ['testo' => 'Lo ha chiesto Giulia Bianchi'])->assertSessionHasErrors('stato');
+        $amministratore = $this->utenteCon('Amministratore');
+        $this->actingAs($amministratore)->withSession(['auth.password_confirmed_at' => now()->unix()])->post('/esercizi/2026/riapertura', ['motivazione' => 'Lo ha chiesto Giulia Bianchi'])->assertSessionHasErrors('stato');
+
+        $dati = DatiEsercizio::per(2026);
+        $this->assertSame(['ricavi', 'approvato', null], [$dati->criterio_riparto, $dati->stato, $dati->annotazione_in_calce]);
+        $this->assertSame([1, 1], [RigaFigurativa::count(), DestinazioneAvanzo::count()]);
+        $this->assertNull(VersioneEsercizio::where('esercizio', 2026)->value('motivazione_riapertura'));
     }
 
     public function test_un_esercizio_non_anonimizzato_si_scrive_come_prima(): void

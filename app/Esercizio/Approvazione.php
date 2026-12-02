@@ -101,6 +101,7 @@ final class Approvazione
         // Si bloccano anche l'anno dopo, in ordine di anno (come `approva`): non deve venire approvato mentre si riapre questo.
         DatiEsercizio::sottoBlocchi($utente, [$anno, $anno + 1], function (array $tutti) use ($utente, $anno, $motivazione) {
             $dati = $tutti[$anno];
+            DatiEsercizio::controllaNonAnonimizzato([$anno], 'stato'); // la motivazione è testo libero: un esercizio anonimizzato non riceve nomi nuovi (#69, #94)
             if (! $dati->approvato()) {
                 self::rifiuta('stato', "L'esercizio $anno non è approvato: non c'è niente da riaprire.");
             }

@@ -73,6 +73,7 @@ class VerificheController extends Controller
         $proposte = $request->boolean('proposte'); // l'interruttore della pagina da cui si salva: il testo proposto era calcolato con quella scelta
 
         DatiEsercizio::sottoBlocco($request->user(), $anno, function (DatiEsercizio $dati) use ($request, $anno, $testo, $proposte) {
+            DatiEsercizio::controllaNonAnonimizzato([$anno], 'stato'); // un esercizio anonimizzato non riceve nomi nuovi (#69, #94)
             // Il PDF di deposito non porta l'annotazione: dopo il deposito non si scrive più (#60).
             if ($dati->stato === 'depositato') {
                 throw ValidationException::withMessages(['stato' => "L'esercizio $anno è depositato: l'annotazione in calce non si cambia più."]);
