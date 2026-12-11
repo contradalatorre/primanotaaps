@@ -16,6 +16,7 @@ use App\Models\Tipologia;
 use App\Models\User;
 use App\Models\VersioneEsercizio;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
@@ -57,6 +58,12 @@ class AnonimizzazioneIstantaneeTest extends TestCase
     /** Un esercizio 2016 con una raccolta occasionale, una liberalità e una destinazione dell'avanzo che nominano `NOME`, scritti senza passare dal mascheratore (non era un utente). */
     private function esercizio2016(): void
     {
+        // Le tabelle delle voci del Modello D e delle righe delle raccolte sono quelle dei dati iniziali, copiate al 2016 (come farebbe l'apertura dell'esercizio).
+        foreach (['voci_modello_d', 'righe_raccolta'] as $tabella) {
+            foreach (DB::table($tabella)->where('esercizio', 2026)->get() as $riga) {
+                DB::table($tabella)->insert(['esercizio' => 2016] + Arr::except((array) $riga, ['id', 'esercizio']));
+            }
+        }
         $cassa = Conto::factory()->create(['nome' => 'Cassa contanti', 'aperto_il' => '2016-01-01', 'saldo_iniziale' => 0]);
         $imputa = function (string $verso, int $importo, string $data, array $imputazione) use ($cassa) {
             $m = Movimento::factory()->create(['conto_id' => $cassa->id, 'verso' => $verso, 'importo' => $importo, 'data' => $data, 'inserito_da' => $this->tesoriere->id, 'stato' => 'confermato']);
@@ -108,7 +115,7 @@ class AnonimizzazioneIstantaneeTest extends TestCase
         $this->come($this->admin)->post('/esercizi/2016/riapertura', ['motivazione' => 'Errore nel Modello D'])->assertSessionHasNoErrors(); // la versione 1 resta nello storico
         $this->approva();
         $impronta = $this->improntaStampata();
-        $this->come($this->tesoriere)->post('/esercizi/2016/deposito', ['data' => '2017-04-25', 'impronta' => $impronta])->assertSessionHasNoErrors();
+        $this->come($this->tesoriere)->post('/esercizi/2016/deposito', ['data' => '2017-04-20', 'impronta' => $impronta])->assertSessionHasNoErrors();
         $this->assertSame($impronta, Deposito::impronta(2016));
         foreach ($this->testi() as $nome => $testo) {
             $this->assertStringContainsString(self::NOME, $testo, "$nome: prima dell'anonimizzazione il nome c'è");
@@ -143,7 +150,7 @@ class AnonimizzazioneIstantaneeTest extends TestCase
         $this->esercizio2016();
         $this->approva();
         $impronta = $this->improntaStampata();
-        $this->come($this->tesoriere)->post('/esercizi/2016/deposito', ['data' => '2017-04-25', 'impronta' => $impronta])->assertSessionHasNoErrors();
+        $this->come($this->tesoriere)->post('/esercizi/2016/deposito', ['data' => '2017-04-20', 'impronta' => $impronta])->assertSessionHasNoErrors();
         VersioneEsercizio::vigente(2016)->forceFill(['impronta_deposito' => null])->save(); // un deposito di prima di #96
 
         $this->travelTo('2027-02-10 10:00');
@@ -159,7 +166,7 @@ class AnonimizzazioneIstantaneeTest extends TestCase
         $this->esercizio2016();
         $this->approva();
         $impronta = $this->improntaStampata();
-        $this->come($this->tesoriere)->post('/esercizi/2016/deposito', ['data' => '2017-04-25', 'impronta' => $impronta])->assertSessionHasNoErrors();
+        $this->come($this->tesoriere)->post('/esercizi/2016/deposito', ['data' => '2017-04-20', 'impronta' => $impronta])->assertSessionHasNoErrors();
         $conColonna = Deposito::piede(Deposito::istantanea(2016));
         VersioneEsercizio::vigente(2016)->forceFill(['impronta_deposito' => null])->save();
 
