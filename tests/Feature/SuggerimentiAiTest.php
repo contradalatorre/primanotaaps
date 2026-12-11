@@ -516,12 +516,12 @@ class SuggerimentiAiTest extends TestCase
         $this->assertGreaterThanOrEqual(SuggerimentiAi::costo(['token_output' => 4000]), $riservato);
     }
 
-    /** #95: durante la chiamata l'esercizio può essere depositato o anonimizzato: la proposta non si scrive su un esercizio chiuso. */
+    /** #95: durante la chiamata l'esercizio può essere approvato, depositato o anonimizzato: la proposta non si scrive su un esercizio chiuso. */
     public function test_se_durante_la_chiamata_l_esercizio_si_chiude_la_proposta_non_si_scrive(): void
     {
-        foreach (['stato' => 'depositato', 'anonimizzato_il' => now()] as $campo => $valore) {
-            $this->httpDaCapo(['api.anthropic.com/*' => function () use ($campo, $valore) {
-                DatiEsercizio::updateOrCreate(['esercizio' => 2026], ['criterio_riparto' => 'ricavi', 'figurativi_dichiarati' => false, $campo => $valore]);
+        foreach (['approvato' => ['stato' => 'approvato'], 'depositato' => ['stato' => 'depositato'], 'anonimizzato' => ['anonimizzato_il' => now()]] as $caso => $dati) {
+            $this->httpDaCapo(['api.anthropic.com/*' => function () use ($dati) {
+                DatiEsercizio::updateOrCreate(['esercizio' => 2026], ['criterio_riparto' => 'ricavi', 'figurativi_dichiarati' => false] + $dati);
 
                 return $this->risposta([$this->suggerimento(1)]);
             }]);
@@ -530,9 +530,9 @@ class SuggerimentiAiTest extends TestCase
             $this->chiedi();
 
             $movimento->refresh();
-            $this->assertSame('da_classificare', $movimento->stato, $campo);
-            $this->assertNull($movimento->proposta_ai, $campo);
-            $this->assertSame(0, $movimento->imputazioni()->count(), $campo);
+            $this->assertSame('da_classificare', $movimento->stato, $caso);
+            $this->assertNull($movimento->proposta_ai, $caso);
+            $this->assertSame(0, $movimento->imputazioni()->count(), $caso);
             DatiEsercizio::where('esercizio', 2026)->delete();
             $movimento->delete();
         }

@@ -16,7 +16,6 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /**
@@ -289,10 +288,8 @@ TESTO;
                 if ($movimento->stato !== 'da_classificare') { // nel frattempo l'ha classificato qualcuno: vale la sua scelta
                     return null;
                 }
-                // La chiamata dura secondi: l'esercizio può essere stato depositato o anonimizzato nel frattempo, e allora non si scrive più (#60, #69).
-                try {
-                    DatiEsercizio::controllaNonDepositato([$movimento->data->year]);
-                } catch (ValidationException) {
+                // La chiamata dura secondi: l'esercizio può essere stato approvato, depositato o anonimizzato nel frattempo, e allora non si scrive più (#60, #69, #95): come in `candidati()`.
+                if (in_array($movimento->data->year, DatiEsercizio::anniSenzaProposte(), true)) {
                     return null;
                 }
                 $imputazioni = Classificazione::imputazioniDellAi($movimento, $tipologia, $iniziativa, $area);
