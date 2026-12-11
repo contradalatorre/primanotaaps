@@ -104,6 +104,22 @@ class PassaggioAvvisiTest extends TestCase
         $this->actingAs($this->nuovo)->get(route('home'))->assertSee('è stato annullato: Persona sbagliata');
     }
 
+    /** #96: gli avvisi della home valgono finché hanno l'accesso (`Passaggi::parte`): un uscente o un nuovo revocati non leggono più il nome dell'altro né il motivo dell'annullamento. */
+    public function test_dopo_la_revoca_la_home_non_mostra_piu_gli_avvisi_del_passaggio(): void
+    {
+        $p = $this->avvia();
+        $this->actingAs($this->uscente)->get(route('home'))->assertSee('Nora Rossi');
+        $this->uscente->assegnazioni()->delete();
+        $this->nuovo->assegnazioni()->delete();
+
+        $this->actingAs($this->uscente->fresh())->get(route('home'))->assertDontSee('Nora Rossi')->assertDontSee('firma la consegna');
+        $this->actingAs($this->nuovo->fresh())->get(route('home'))->assertDontSee('poi tocca a te');
+
+        $this->actingAs($this->admin)->post(route('passaggio.annulla', $p), ['motivo' => 'Persona sbagliata']);
+        $this->actingAs($this->uscente->fresh())->get(route('home'))->assertDontSee('Persona sbagliata');
+        $this->actingAs($this->nuovo->fresh())->get(route('home'))->assertDontSee('Persona sbagliata');
+    }
+
     public function test_la_posta_giu_non_ferma_il_passaggio(): void
     {
         Mail::shouldReceive('to')->andThrow(new RuntimeException('posta non raggiungibile'));

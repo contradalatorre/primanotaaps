@@ -133,8 +133,9 @@ final class Avvisi
         $recente = now()->subDays(self::GIORNI_IN_EVIDENZA);
         foreach (Passaggio::with('uscente', 'nuovo')->where(fn ($q) => $q->where('in_corso', 1)->orWhere('preso_in_carico_il', '>=', $recente)->orWhere('annullato_il', '>=', $recente))->orderBy('id')->get() as $p) {
             $link = route('passaggio.mostra', $p);
-            $uscente = $utente->id === $p->uscente_id;
-            $nuovo = $utente->id === $p->nuovo_id;
+            // Le parti contano finché hanno l'accesso (#96): una revoca non lascia leggere il nome dell'altro né il motivo dell'annullamento.
+            $uscente = Passaggi::parte($utente, $p->uscente_id);
+            $nuovo = Passaggi::parte($utente, $p->nuovo_id);
             $testo = match ($p->stato) {
                 'avviato' => match (true) {
                     $uscente => 'È stato avviato il passaggio di consegne a '.$p->nuovo->name.': completa la pagina (conta di cassa, elementi esterni, lettera) e firma la consegna.',
