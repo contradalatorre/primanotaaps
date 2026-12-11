@@ -160,6 +160,8 @@ class MascheratoreTest extends TestCase
         yield 'un nome prima di PALIO APS' => ['ORD: ROSSI MARIO PALIO APS', 'ORD: [nome] PALIO APS'];
         yield 'un nome prima di SOCI ASD' => ['ORD: ROSSI MARIO SOCI ASD', 'ORD: [nome] SOCI ASD'];
         yield 'un nome prima di ASSOCIATI ODV' => ['BONIFICO DA ROSSI MARIO ASSOCIATI ODV', 'BONIFICO DA [nome] ASSOCIATI ODV'];
+        yield 'un cognome con De, poi PALIO APS' => ['ORD: DE LUCA ANNA PALIO APS', 'ORD: [nome] PALIO APS'];
+        yield 'un cognome con Di, poi SOCI ASD' => ['ORD: DI STEFANO MARIO SOCI ASD', 'ORD: [nome] SOCI ASD'];
         yield 'rischio dichiarato: un nome davanti alla forma dell’ente' => ['BONIFICO DA ROSSI MARIO ASD', 'BONIFICO DA ROSSI MARIO ASD'];
 
         // giro 1 di revisione (#94): un campo di tre parole dopo il punto e virgola è un’etichetta, salvo che finisca con CRO, TRN, RIF, ID
@@ -274,7 +276,7 @@ class MascheratoreTest extends TestCase
     {
         $m = new Mascheratore(['Mario Rossi']);
 
-        $this->assertSame(str_repeat('[nome] ', 6000).'saldo', $m->maschera(str_repeat('ROSSI MARIO ', 6000).'saldo'));
+        $this->assertSame(str_repeat('[nome] ', 60000).'saldo', $m->maschera(str_repeat('ROSSI MARIO ', 60000).'saldo'));
     }
 
     public function test_un_nome_con_token_ripetuti_o_un_nome_dentro_un_altro_si_maschera_per_intero(): void

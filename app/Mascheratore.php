@@ -237,7 +237,6 @@ final class Mascheratore
         $testa = '';
         $nome = [];
         $fine = count($pezzi);
-        $particella = false;
         $formaPiuAvanti = array_filter($pezzi, fn (string $p, int $i) => $i % 2 === 0 && in_array(mb_strtolower(str_replace('.', '', Str::ascii($p))), self::FORME_DELL_ENTE, true), ARRAY_FILTER_USE_BOTH) !== [];
         foreach ($pezzi as $i => $pezzo) {
             if ($i % 2 === 0) {
@@ -248,9 +247,8 @@ final class Mascheratore
                 // «terzi» è anche un cognome: chiude il nome solo da solo, senza un nome proprio dopo («soci e terzi»), o subito dopo «per conto di».
                 $prossima = isset($pezzi[$i + 2]) ? mb_strtolower(str_replace('.', '', Str::ascii($pezzi[$i + 2]))) : null;
                 $terzi = $nome === [] && in_array($parola, ['terzi', 'terzo'], true) && ($dopoPerContoDi || $prossima === null || self::chiudeIlNome($prossima));
-                // «palio», «soci», «associati» stanno nel nome di un ente («Amici del Palio APS») solo dopo una particella («del»); dopo un nome di persona chiudono il nome come sempre.
-                $dentroUnEnte = $formaPiuAvanti && $particella && in_array($parola, self::NEL_NOME_DELL_ENTE, true);
-                $particella = $particella || in_array($parola, ['de', 'del', 'della', 'dei', 'degli', 'di'], true);
+                // «palio», «soci», «associati» stanno nel nome di un ente («Amici del Palio APS») solo subito dopo una particella («del»: «Amici del Palio APS»; «De Luca» ha la particella all'inizio e non conta); dopo un nome di persona chiudono il nome come sempre.
+                $dentroUnEnte = $formaPiuAvanti && $i >= 2 && in_array(mb_strtolower(str_replace('.', '', Str::ascii($pezzi[$i - 2]))), ['de', 'del', 'della', 'dei', 'degli', 'di'], true) && in_array($parola, self::NEL_NOME_DELL_ENTE, true);
                 if (! $dentroUnEnte && ($terzi || self::chiudeIlNome($parola))) {
                     if ($nome === [] && $primaPersona) {
                         $testa .= $pezzo;
