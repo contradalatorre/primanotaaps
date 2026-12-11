@@ -180,10 +180,14 @@ final class Anonimizzazione
             $deposito = $v->istantanea_deposito === null ? null : json_decode($v->istantanea_deposito, true);
             $nuove = [];
             if ($deposito !== null) {
-                $v->impronta_deposito === null && $nuove['impronta_deposito'] = Deposito::improntaDi($deposito);
+                if ($v->impronta_deposito === null) {
+                    $nuove['impronta_deposito'] = Deposito::improntaDi($deposito);
+                }
                 $nuovo = $deposito;
                 $nuovo['prospetti'] = self::mascheraProspetti($deposito['prospetti'] ?? [], $maschera);
-                $nuovo === $deposito || $nuove['istantanea_deposito'] = json_encode($nuovo, JSON_UNESCAPED_UNICODE);
+                if ($nuovo !== $deposito) {
+                    $nuove['istantanea_deposito'] = json_encode($nuovo, JSON_UNESCAPED_UNICODE);
+                }
             }
             if (($mascherata = self::mascheraProspetti($istantanea, $maschera)) !== $istantanea) {
                 $nuove['istantanea'] = json_encode($mascherata, JSON_UNESCAPED_UNICODE);

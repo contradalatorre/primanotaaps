@@ -141,7 +141,7 @@ final class Deposito
 
     /**
      * Il PDF/A-1b: indice in prima pagina, il Modello D e gli allegati delle raccolte occasionali. Né l'ora né nulla che cambi da un'esecuzione all'altra:
-     * il file è funzione dell'istantanea, quindi quello scaricato prima dell'invio e quello di dopo dicono la stessa cosa. L'unico nome di persona è «predisposto da» nel piede (decisione del passaggio di consegne, #70: la storia 143 di #33 chiede nessun nome).
+     * il file è funzione dell'istantanea (e, per il piede, dell'impronta salvata e dell'anonimizzazione, #96), quindi quello scaricato prima dell'invio e quello di dopo dicono la stessa cosa. L'unico nome di persona è «predisposto da» nel piede (decisione del passaggio di consegne, #70: la storia 143 di #33 chiede nessun nome).
      * Con le raccolte che non quadrano con C2 o senza la motivazione richiesta non c'è un PDF da depositare (422): l'approvazione lo impedisce già, qui si difende il file.
      */
     public static function pdf(array $istantanea): string

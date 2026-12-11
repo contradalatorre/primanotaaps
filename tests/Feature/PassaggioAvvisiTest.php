@@ -115,7 +115,8 @@ class PassaggioAvvisiTest extends TestCase
         $this->actingAs($this->uscente->fresh())->get(route('home'))->assertDontSee('Nora Rossi')->assertDontSee('firma la consegna');
         $this->actingAs($this->nuovo->fresh())->get(route('home'))->assertDontSee('poi tocca a te');
 
-        $this->actingAs($this->admin)->post(route('passaggio.annulla', $p), ['motivo' => 'Persona sbagliata']);
+        $this->actingAs($this->admin)->post(route('passaggio.annulla', $p), ['motivo' => 'Persona sbagliata'])->assertSessionHasNoErrors();
+        $this->assertSame('Persona sbagliata', $p->refresh()->motivo_annullamento);
         $this->actingAs($this->uscente->fresh())->get(route('home'))->assertDontSee('Persona sbagliata');
         $this->actingAs($this->nuovo->fresh())->get(route('home'))->assertDontSee('Persona sbagliata');
     }

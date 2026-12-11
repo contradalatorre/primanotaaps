@@ -135,7 +135,7 @@ class Conto extends Model
         $risultato = ['nuove' => [], 'presenti' => [], 'conflitti' => []];
         // Un esercizio anonimizzato (#69) ha i testi cambiati e la chiave casuale (#96): la riga del file non è mai «uguale», un conflitto salverebbe il testo grezzo con i nomi e una riga «nuova» non può entrare
         // (l'esercizio non si scrive più). Le righe che cadono in quell'anno si scartano in silenzio, come «presenti»: conta l'anno della riga, non la chiave, che non c'è più.
-        // shortcut: una riga di PayPal o Satispay con la data del file in un altro anno da quello del movimento (fuso orario, data valuta; #94) non si riconosce più: va in `nuove` e `conferma` la rifiuta come scrittura su un anno anonimizzato.
+        // shortcut: una riga di PayPal o Satispay con la data del file in un altro anno da quello del movimento (fuso orario, data valuta; #94) non si riconosce più: va in `nuove` (e `conferma` la rifiuta se l'anno della riga è depositato, o porta un doppione se è aperto). Da rivedere se capita: ricordare il codice cifrato in una colonna a parte.
         $anonimizzati = DatiEsercizio::anniAnonimizzati();
 
         foreach ($estratto->righe as $riga) {
