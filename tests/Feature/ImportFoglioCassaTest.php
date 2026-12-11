@@ -14,6 +14,7 @@ use App\Models\ImportConflitto;
 use App\Models\ImportEstratto;
 use App\Models\Iniziativa;
 use App\Models\Movimento;
+use App\Models\Nota;
 use App\Models\Tag;
 use App\Models\Tipologia;
 use App\Models\User;
@@ -476,6 +477,25 @@ class ImportFoglioCassaTest extends TestCase
 
         $this->assertNotSame('Utenze', $prima);
         $this->assertSame($prima, $movimento->refresh()->imputazioni()->with('tipologia')->first()->tipologia->nome); // un esercizio anonimizzato non si tocca
+    }
+
+    /** #96: l'anonimizzazione dà ai movimenti una chiave casuale; ricaricare il foglio non li fa «sparire» né ne porta di nuovi. */
+    public function test_ricaricare_il_foglio_di_un_esercizio_anonimizzato_non_segnala_righe_sparite(): void
+    {
+        $this->importa(self::foglio());
+        $note = Nota::count();
+        DatiEsercizio::create(['esercizio' => 2026, 'criterio_riparto' => 'ricavi', 'figurativi_dichiarati' => false, 'anonimizzato_il' => now()]); // #69
+        foreach (Movimento::pluck('id') as $id) {
+            Movimento::whereKey($id)->update(['chiave' => 'anon:'.bin2hex(random_bytes(16))]);
+        }
+
+        $this->carica(self::foglio())->assertSessionHasNoErrors();
+        $import = ImportEstratto::latest('id')->firstOrFail();
+        $this->get("/import/{$import->id}")->assertOk()->assertSeeInOrder(['Nuovi', '0'])->assertSeeInOrder(['Già presenti', '4']);
+        $this->post("/import/{$import->id}/conferma")->assertSessionHasNoErrors();
+
+        $this->assertSame(4, Movimento::count());
+        $this->assertSame($note, Nota::count(), 'nessun dubbio «Non c’è più nel foglio»');
     }
 
     public function test_i_movimenti_nuovi_di_un_esercizio_approvato_non_ricevono_la_proposta_della_tabella(): void

@@ -76,7 +76,7 @@ final class Anonimizzazione
     {
         $movimenti = collect();
         $blocca = function () use ($anno, &$movimenti) {
-            $movimenti = Movimento::withTrashed()->whereBetween('data', ["$anno-01-01", "$anno-12-31"])->orderBy('id')->lockForUpdate()->get(['id', 'conto_id', 'descrizione', 'causale', 'motivazione_eliminazione']);
+            $movimenti = Movimento::withTrashed()->whereBetween('data', ["$anno-01-01", "$anno-12-31"])->orderBy('id')->lockForUpdate()->get(['id', 'conto_id', 'chiave', 'descrizione', 'causale', 'motivazione_eliminazione']);
         };
 
         // Prima, senza blocchi: `sottoBlocchi` crea la riga dei dati e un anno sbagliato non deve lasciarne una vuota. Il controllo che vale è quello sotto, a riga bloccata.
@@ -97,6 +97,8 @@ final class Anonimizzazione
                 DB::table('movimenti')->where('id', $m->id)->update([
                     'descrizione' => isset($paypal[$m->id]) ? Mascheratore::CONTROPARTE_PAYPAL : $maschera($m->descrizione), 'causale' => $maschera($m->causale),
                     'motivazione_eliminazione' => $maschera($m->motivazione_eliminazione), 'updated_at' => now(),
+                    // La chiave contiene la descrizione (sha1, o il codice di PayPal e Satispay): con il dump si proverebbero i nomi (#96). `Conto::classifica` non la usa più per gli anni anonimizzati.
+                    ...($m->chiave === null ? [] : ['chiave' => 'anon:'.bin2hex(random_bytes(16))]),
                 ]);
             }
             foreach (array_chunk($ids, 500) as $gruppo) {
