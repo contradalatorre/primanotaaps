@@ -373,6 +373,25 @@ class RaccolteOccasionaliTest extends TestCase
         $this->assertSame(2, DB::table('registro_modifiche')->where('oggetto_tipo', 'raccolta_occasionale')->count(), 'Salvare senza cambiare nulla non è una modifica');
     }
 
+    /** #96: come `aggiungiLiberalita`, i testi liberi della raccolta si mascherano al salvataggio (finiscono nel PDF di deposito). */
+    public function test_i_testi_della_raccolta_si_mascherano_al_salvataggio(): void
+    {
+        $this->raccoltaCheQuadra();
+        $this->utenteCon('Consigliere', [], ['name' => 'Giulia Bianchi']); // il dizionario del mascheratore sono gli utenti
+        $testi = ['occasione' => 'Festa di Giulia Bianchi', 'beni_servizi' => 'Torte di Giulia Bianchi', 'descrizione' => 'Banchetto con Giulia Bianchi', 'luogo' => 'Casa di Giulia Bianchi',
+            'modalita' => 'Offerte a Giulia Bianchi', 'finalita' => 'Per Giulia Bianchi', 'dettaglio_costi' => 'Rimborso a Giulia Bianchi', 'motivazione' => 'Ha deciso Giulia Bianchi'];
+
+        $this->come($this->tesoriere)->put('/esercizi/2026/raccolte/'.$this->notte->id, $this->dati($testi))->assertSessionHasNoErrors();
+
+        $r = RaccoltaOccasionale::sole();
+        foreach (array_keys($testi) as $campo) {
+            $this->assertStringContainsString('[nome]', $r->$campo, $campo);
+            $this->assertStringNotContainsString('Bianchi', $r->$campo, $campo);
+        }
+        $this->assertStringNotContainsString('Bianchi', json_encode(RegistroModifica::where('oggetto_tipo', 'raccolta_occasionale')->get()->map->dopo));
+        $this->come($this->tesoriere)->get('/esercizi/2026/raccolte/'.$this->notte->id)->assertDontSeeText('Giulia Bianchi');
+    }
+
     public function test_l_attivita_di_destinazione_resta_scelta_alla_riapertura_della_pagina(): void
     {
         $this->raccoltaCheQuadra();

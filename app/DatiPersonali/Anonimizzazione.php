@@ -6,6 +6,7 @@ use App\Mail\AnonimizzazioneProposta;
 use App\Mascheratore;
 use App\Models\DatiEsercizio;
 use App\Models\Movimento;
+use App\Models\RaccoltaOccasionale;
 use App\Models\RegistroModifica;
 use App\Models\TesoriereInCarica;
 use App\Models\User;
@@ -27,9 +28,6 @@ final class Anonimizzazione
 {
     /** Anni dalla fine dell'esercizio (#27: «Conservazione»). */
     public const ANNI = 10;
-
-    /** I testi liberi di una raccolta occasionale (`RaccoltaOccasionale::CAMPI`): con quelli del suo registro. */
-    private const TESTI_RACCOLTA = ['occasione', 'beni_servizi', 'descrizione', 'luogo', 'modalita', 'finalita', 'dettaglio_costi', 'motivazione'];
 
     /**
      * L'ultimo esercizio finito da `ANNI` anni: il 31 dicembre di quell'anno più dieci anni è oggi o prima.
@@ -130,7 +128,7 @@ final class Anonimizzazione
             self::mascheraRighe(DB::table('righe_figurative')->where('esercizio', $anno), ['descrizione'], $maschera);
             self::mascheraRighe(DB::table('destinazioni_avanzo')->where('esercizio', $anno), ['descrizione', 'nota'], $maschera);
             self::mascheraRighe(DB::table('versioni_esercizio')->where('esercizio', $anno), ['motivazione_riapertura'], $maschera);
-            $raccolte = self::mascheraRighe(DB::table('raccolte_occasionali')->where('esercizio', $anno), self::TESTI_RACCOLTA, $maschera);
+            $raccolte = self::mascheraRighe(DB::table('raccolte_occasionali')->where('esercizio', $anno), RaccoltaOccasionale::TESTI, $maschera);
             foreach (array_chunk($raccolte, 500) as $gruppo) {
                 self::mascheraRighe(DB::table('liberalita_non_monetarie')->whereIn('raccolta_id', $gruppo), ['descrizione', 'documento'], $maschera);
             }
@@ -152,7 +150,7 @@ final class Anonimizzazione
                 DB::table('note')->whereIn('id', $gruppo)->delete(); // le menzioni vanno con loro (chiave esterna a cascata)
             }
             $righe += self::ripulisciRegistro($delAnno('destinazione_avanzo'), ['descrizione', 'nota'], $maschera);
-            $righe += self::ripulisciRegistro($delAnno('raccolta_occasionale'), [...self::TESTI_RACCOLTA, 'liberalita'], $maschera);
+            $righe += self::ripulisciRegistro($delAnno('raccolta_occasionale'), [...RaccoltaOccasionale::TESTI, 'liberalita'], $maschera);
             $righe += self::ripulisciRegistro($registro('esercizio')->where('oggetto_id', $anno), [], $maschera); // approvazione e riapertura: la motivazione
 
             $dati[$anno]->forceFill(['anonimizzato_il' => now(), 'anonimizzato_da' => $utente->id])->save();
