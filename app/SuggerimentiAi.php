@@ -142,6 +142,9 @@ TESTO;
     public static function chiedi(User $utente, Collection $movimenti): array
     {
         abort_unless(Classificazione::conPermessiRiletti($utente)->puo(Permesso::ChiedereSuggerimentiAi), 403);
+        if ($movimenti->isEmpty()) {
+            return ['proposti' => 0, 'errori' => 0, 'restanti' => 0, 'errore' => null];
+        }
         // Un blocco per import: la callback dell'automatismo e un clic su «Chiedi suggerimenti» non rifanno le stesse chiamate (e la spesa) a vicenda.
         $blocco = self::blocco($movimenti);
         if (! $blocco->get()) {
@@ -161,9 +164,17 @@ TESTO;
      */
     public static function blocco(Collection $movimenti): Lock
     {
-        $primo = $movimenti->first();
+        $primo = $movimenti->firstOrFail();
 
-        return Cache::lock('suggerimenti-ai:'.($primo?->import_estratto_id ? 'import-'.$primo->import_estratto_id : 'movimento-'.$primo?->id), 15 * 60);
+        return Cache::lock(self::chiave($primo->import_estratto_id ? 'import-'.$primo->import_estratto_id : 'movimento-'.$primo->id), 15 * 60);
+    }
+
+    /** La chiave di un blocco: la cache è quella vera anche nello spazio di prova, dove gli id ricominciano da 1, quindi porta la connessione e il prefisso delle tabelle (#95). */
+    public static function chiave(string $parte): string
+    {
+        $connessione = DB::connection();
+
+        return 'suggerimenti-ai:'.$connessione->getName().':'.$connessione->getTablePrefix().':'.$parte;
     }
 
     /**
@@ -275,6 +286,10 @@ TESTO;
                 abort_unless(Classificazione::conPermessiRiletti($utente)->puo(Permesso::ChiedereSuggerimentiAi), 403);
                 $movimento->refresh();
                 if ($movimento->stato !== 'da_classificare') { // nel frattempo l'ha classificato qualcuno: vale la sua scelta
+                    return null;
+                }
+                // La chiamata dura secondi: l'esercizio può essere stato approvato, depositato o anonimizzato nel frattempo, e allora non si scrive più (#60, #69, #95): come in `candidati()`.
+                if (in_array($movimento->data->year, DatiEsercizio::anniSenzaProposte(), true)) {
                     return null;
                 }
                 $imputazioni = Classificazione::imputazioniDellAi($movimento, $tipologia, $iniziativa, $area);

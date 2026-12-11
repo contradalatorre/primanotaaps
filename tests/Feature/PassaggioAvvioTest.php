@@ -131,4 +131,19 @@ class PassaggioAvvioTest extends TestCase
         $this->actingAs($this->utenteCon('Lettore esterno', ['scade_il' => now()->addMonth()->toDateString()], ['esterno' => true]))
             ->get(route('passaggio.mostra', $passaggio))->assertForbidden();
     }
+
+    /** #95: le parti leggono la loro pagina finché hanno l'accesso (`Vedere`, come `Passaggi::parte`): una revoca arrivata dopo l'avvio vale anche per la lettura. */
+    public function test_dopo_la_revoca_le_parti_non_leggono_piu_la_pagina_del_passaggio_in_corso(): void
+    {
+        $this->avvia();
+        $passaggio = Passaggio::sole();
+        $this->actingAs($this->uscente)->get(route('passaggio.mostra', $passaggio))->assertOk();
+        $this->actingAs($this->nuovo)->get(route('passaggio.mostra', $passaggio))->assertOk();
+
+        $this->uscente->assegnazioni()->delete();
+        $this->nuovo->assegnazioni()->delete();
+
+        $this->actingAs($this->uscente->fresh())->get(route('passaggio.mostra', $passaggio))->assertForbidden();
+        $this->actingAs($this->nuovo->fresh())->get(route('passaggio.mostra', $passaggio))->assertForbidden();
+    }
 }

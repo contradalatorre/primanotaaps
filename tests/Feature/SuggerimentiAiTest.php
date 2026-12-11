@@ -219,6 +219,25 @@ class SuggerimentiAiTest extends TestCase
         $this->assertSame('proposto', $movimento->refresh()->stato); // finito il primo, il blocco si libera
     }
 
+    /** #95: la cache è quella vera anche nello spazio di prova, dove gli id ricominciano da 1: la chiave del blocco porta la connessione e il prefisso delle tabelle. */
+    public function test_il_blocco_dello_spazio_di_prova_non_e_quello_del_database_vero(): void
+    {
+        $movimento = $this->movimento();
+        $vero = SuggerimentiAi::blocco(collect([$movimento]));
+        $this->assertTrue($vero->get());
+
+        $connessione = \DB::connection();
+        $connessione->setTablePrefix('prova_7_');
+        try {
+            $prova = SuggerimentiAi::blocco(collect([$movimento]));
+            $this->assertTrue($prova->get(), 'Lo spazio di prova non deve aspettare il blocco del database vero');
+            $prova->release();
+        } finally {
+            $connessione->setTablePrefix('');
+            $vero->release();
+        }
+    }
+
     public function test_senza_chiave_non_parte_nulla_e_il_movimento_resta_da_classificare_con_l_errore(): void
     {
         config(['services.anthropic.key' => null]);
@@ -497,7 +516,30 @@ class SuggerimentiAiTest extends TestCase
         $this->assertGreaterThanOrEqual(SuggerimentiAi::costo(['token_output' => 4000]), $riservato);
     }
 
-    public function test_una_prenotazione_ferma_da_molto_non_consuma_il_tetto_e_una_recente_si(): void
+    /** #95: durante la chiamata l'esercizio può essere approvato, depositato o anonimizzato: la proposta non si scrive su un esercizio chiuso. */
+    public function test_se_durante_la_chiamata_l_esercizio_si_chiude_la_proposta_non_si_scrive(): void
+    {
+        foreach (['approvato' => ['stato' => 'approvato'], 'depositato' => ['stato' => 'depositato'], 'anonimizzato' => ['anonimizzato_il' => now()]] as $caso => $dati) {
+            $this->httpDaCapo(['api.anthropic.com/*' => function () use ($dati) {
+                DatiEsercizio::updateOrCreate(['esercizio' => 2026], ['criterio_riparto' => 'ricavi', 'figurativi_dichiarati' => false] + $dati);
+
+                return $this->risposta([$this->suggerimento(1)]);
+            }]);
+            $movimento = $this->movimento();
+
+            $this->chiedi();
+
+            $movimento->refresh();
+            $this->assertSame('da_classificare', $movimento->stato, $caso);
+            $this->assertNull($movimento->proposta_ai, $caso);
+            $this->assertSame(0, $movimento->imputazioni()->count(), $caso);
+            DatiEsercizio::where('esercizio', 2026)->delete();
+            $movimento->delete();
+        }
+    }
+
+    /** #95: la chiamata partita e morta può essere stata pagata: la prenotazione ferma da molto diventa spesa (al massimo stimato), non si azzera. */
+    public function test_una_prenotazione_ferma_da_molto_diventa_spesa_e_una_recente_si_aspetta(): void
     {
         $this->httpDaCapo(['api.anthropic.com/*' => $this->risposta([$this->suggerimento(1)])]);
         $movimento = $this->movimento();
@@ -506,11 +548,26 @@ class SuggerimentiAiTest extends TestCase
         $this->chiedi();
         Http::assertNothingSent();
         $this->assertStringContainsString('tetto', $movimento->refresh()->proposta_ai['errore']);
+        $this->assertSame(600, (int) \DB::table('consumi_ai')->value('riservato'));
 
-        // Ferma da un'ora: un processo morto a metà, la prenotazione cade.
+        // Ferma da un'ora: un processo morto a metà. Non è più in corso ma i 6 € restano spesi, quindi il tetto è ancora superato.
         \DB::table('consumi_ai')->where('mese', '2026-06')->update(['updated_at' => now()->subHour()]);
         $this->chiedi();
+        Http::assertNothingSent();
+        $this->assertSame(0, (int) \DB::table('consumi_ai')->where('mese', '2026-06')->value('riservato'));
+        $this->assertSame(600, SuggerimentiAi::spesoNelMese());
+    }
+
+    public function test_una_prenotazione_ferma_da_molto_sotto_il_tetto_fa_passare_la_chiamata_e_resta_nella_spesa(): void
+    {
+        $this->httpDaCapo(['api.anthropic.com/*' => $this->risposta([$this->suggerimento(1)])]);
+        $this->movimento();
+        \DB::table('consumi_ai')->insert(['mese' => '2026-06', 'riservato' => 100, 'created_at' => now()->subHour(), 'updated_at' => now()->subHour()]);
+
+        $this->chiedi();
+
         Http::assertSentCount(1);
         $this->assertSame(0, (int) \DB::table('consumi_ai')->where('mese', '2026-06')->value('riservato'));
+        $this->assertGreaterThanOrEqual(100, SuggerimentiAi::spesoNelMese());
     }
 }
