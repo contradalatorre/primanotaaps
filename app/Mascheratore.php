@@ -17,8 +17,8 @@ use Throwable;
  */
 final class Mascheratore
 {
-    /** Solo formule bancarie specifiche: un «da» nudo prenderebbe aziende e parole comuni («POS DA AMAZON», «PRELIEVO DA ATM»). Il punto e i due punti dopo ORD/MITT. sono facoltativi («ORD: …» nell'estratto); senza spazio dopo il punto («ORD.ROSSI») vale solo se segue una parola di almeno due lettere che non sia N, NR o una che chiude il nome: «ORD.N.123» e «ORD.ACQUISTO» sono ordini. Fanno eccezione le causali che stanno in testa davanti a una persona (CAUSALI_IN_TESTA: «ORD.SOCIO ROSSI MARIO», «MITT.QUOTA ROSSI MARIO»). */
-    private const FORMULE = '(?<![\p{L}])(?i:a\s+favore\s+di|a\s+fav|ordinante|ord|mittente|mitt|benef|beneficiario|bonifico\s+da|per\s+conto\s+di)(?:\.(?:[:\s]++|(?=(?!(?i:n|nr|'.self::FINE_DEL_NOME.')(?![\p{L}]))\p{L}{2}|(?i:'.self::CAUSALI_IN_TESTA.')(?![\p{L}])))|(?![\p{L}])[:\s]+)';
+    /** Solo formule bancarie specifiche: un «da» nudo prenderebbe aziende e parole comuni («POS DA AMAZON», «PRELIEVO DA ATM»). Il punto e i due punti dopo ORD/MITT. sono facoltativi («ORD: …» nell'estratto); senza spazio dopo il punto («ORD.ROSSI») vale solo se segue una parola di almeno due lettere che non sia N, NR, una che chiude il nome o un oggetto d'ordine (OGGETTI_D_ORDINE): «ORD.N.123» e «ORD.ACQUISTO» sono ordini. Fanno eccezione le causali che stanno in testa davanti a una persona (CAUSALI_IN_TESTA: «ORD.SOCIO ROSSI MARIO», «MITT.QUOTA ROSSI MARIO»). */
+    private const FORMULE = '(?<![\p{L}])(?i:a\s+favore\s+di|a\s+fav|ordinante|ord|mittente|mitt|benef|beneficiario|bonifico\s+da|per\s+conto\s+di)(?:\.(?:[:\s]++|(?=(?!(?i:n|nr|'.self::FINE_DEL_NOME.'|'.self::OGGETTI_D_ORDINE.')(?![\p{L}]))\p{L}{2}|(?i:'.self::CAUSALI_IN_TESTA.')(?![\p{L}])))|(?![\p{L}])[:\s]+)';
 
     /** Parole di FINE_DEL_NOME che, subito dopo «ORD.» o «MITT.» senza spazio, sono la causale in testa e non un oggetto d'ordine («ORD.MATERIALE EDILE»): il nome che segue si maschera. */
     private const CAUSALI_IN_TESTA = 'socio|socia|soci|associato|associati|quota|quote|rimborso|contributo|donazione|offerta|iscrizione|tessera|tesseramento|abbonamento|acconto|saldo|anticipo|rata|compenso|pagamento|causale';
@@ -42,15 +42,28 @@ final class Mascheratore
      */
     private const SEPARATORE = '(?:\s++(?:[eE]\/[oO]|[eE&\-]|(?i:per\s+conto\s+di))\s++|\s*+[,\/–—]\s*+|\s*+;\s*+(?!'.self::ETICHETTA.'))(?!'.self::FORMULE.')';
 
-    /** Un campo che comincia dopo il punto e virgola: fino a tre parole e i due punti. Con tre parole, se l'ultima è un'etichetta bancaria nota («CRO:», «TRN:», «RIF:», «ID:») sono un nome di due parole e la sua etichetta («;BIANCHI LUCA CRO: 123»); ogni altra etichetta di tre parole resta tale («;TIPO DI PAGAMENTO:», «;NUMERO DI RIFERIMENTO:»). */
-    private const ETICHETTA = '\p{L}+\.?:|\p{L}+\.?\s+\p{L}+\.?:|\p{L}+\.?\s+\p{L}+\.?\s+(?!(?i:cro|trn|rif|id)(?![\p{L}]))\p{L}+\.?:';
+    /**
+     * Un campo che comincia dopo il punto e virgola: fino a tre parole e i due punti. Con tre parole è un'etichetta se in mezzo c'è una particella («;TIPO DI PAGAMENTO:», «;NUMERO DI RIFERIMENTO:»)
+     * o se comincia con una parola comune delle etichette («;NUMERO ORDINE ID:»); altrimenti sono un nome di due parole e la sua etichetta («;BIANCHI LUCA CRO: 123», «;BIANCHI LUCA CAUSALE: QUOTA»).
+     * Con la particella in mezzo, se l'ultima è CRO, TRN, RIF o ID vince il nome («;ROSSI DE LUCA CRO: 1»).
+     * shortcut: un'etichetta di tre parole senza particella e che non comincia con una parola di ETICHETTE_COMUNI («;IMPORTO ORIGINALE DIVISA:» sì, «;CAMBIO APPLICATO FISSO:» no) è letta come nome e etichetta e il suo inizio si maschera; si allunga ETICHETTE_COMUNI se lo storico ne mostra.
+     */
+    private const ETICHETTA = '\p{L}+\.?:|\p{L}+\.?\s+\p{L}+\.?:|\p{L}+\.?\s+(?i:di|de|del|della|dello|dei|degli|delle)\s+(?!(?i:cro|trn|rif|id)(?![\p{L}]))\p{L}+\.?:|(?i:'.self::ETICHETTE_COMUNI.')(?![\p{L}])\.?\s+\p{L}+\.?\s+\p{L}+\.?:';
+
+    /** Le parole con cui comincia un'etichetta di tre parole che non ha la particella in mezzo. */
+    private const ETICHETTE_COMUNI = 'numero|nr|codice|ordine|pratica|data|tipo|importo|identificativo|operazione|transazione|riferimento|causale|pagamento';
 
     /** Dove il nome finisce: parole che nei testi bancari seguono il nome, e non lo sono (nei testi tutto maiuscolo la maiuscola non le distingue dal nome). Una stringa con le parole separate da «|» perché entra anche nell'espressione di FORMULE. */
     private const FINE_DEL_NOME = 'per|socio|socia|soci|associati|associato|palio|bolletta|bollette|utenza|utenze|fornitura|energia|canone|assicurazione|polizza|imposta|tassa|multa|biglietto|biglietti|serata|pranzo|acquisto|ricarica|stipendio|causale|rif|riferimento|cro|trn|id|saldo|iban'
         .'|quota|quote|rimborso|contributo|sponsorizzazione|acconto|iscrizione|cena|affitto|compenso|pagamento|fattura|spese'
         .'|donazione|offerta|tessera|tesseramento|rata|anticipo|abbonamento|cauzione|caparra|ricevuta|lezione'
-        .'|noleggio|servizio|servizi|lavori|lavoro|forniture|manutenzione|consulenza|trasporto|trasporti|prestazione|vendita|riparazione|installazione'
-        .'|materiale|materiali|merce|merci|prodotti|articoli';
+        .'|noleggio|servizio|servizi|lavori|lavoro|forniture|manutenzione|consulenza|trasporto|trasporti|prestazione|vendita|riparazione|installazione';
+
+    /**
+     * Cosa si ordina («ORD.MATERIALE EDILE», «ORD.MERCE ACME»): dopo «ORD.» o «MITT.» senza spazio sono l'oggetto, non un nome. Non stanno in FINE_DEL_NOME: davanti a una forma societaria
+     * sono il nome di un'azienda («EDIL MATERIALI SRL», «CENTRO MERCI SPA») e non devono chiuderlo.
+     */
+    private const OGGETTI_D_ORDINE = 'materiale|materiali|merce|merci|prodotti|articoli';
 
     /**
      * Forme societarie e del terzo settore: stanno in fondo al nome dell'ente («Panificio Rossi S.n.c.», «PASTICCERIA IL DOLCE FORNO SRL»), quindi salvano il pezzo in qualunque posizione compaiano (senza punti e maiuscole),

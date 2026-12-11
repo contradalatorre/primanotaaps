@@ -181,6 +181,18 @@ class MascheratoreTest extends TestCase
         yield 'un nome e TERZI, poi una causale' => ['ORD: ROSSI MARIO E TERZI SALDO', 'ORD: [nome] E TERZI SALDO'];
         yield 'E TERZI ANNA resta un nome' => ['ORD: ROSSI MARIO E TERZI ANNA', 'ORD: [nome] E [nome]'];
 
+        // giro 2 di revisione (#94): materiale, merci, prodotti... non chiudono il nome davanti a una forma societaria
+        yield 'EDIL MATERIALI SRL è un’azienda' => ['ORD: EDIL MATERIALI SRL', 'ORD: EDIL MATERIALI SRL'];
+        yield 'ACME PRODOTTI SRL è un’azienda' => ['ORD: ACME PRODOTTI SRL', 'ORD: ACME PRODOTTI SRL'];
+        yield 'CENTRO MERCI SPA è un’azienda' => ['BONIFICO DA CENTRO MERCI SPA', 'BONIFICO DA CENTRO MERCI SPA'];
+        yield 'ORD.PRODOTTI non è un nome' => ['ORD.PRODOTTI EDILI', 'ORD.PRODOTTI EDILI'];
+        yield 'ORD.ARTICOLI non è un nome' => ['ORD.ARTICOLI VARI', 'ORD.ARTICOLI VARI'];
+
+        // giro 2 di revisione (#94): un'etichetta di tre parole ha una particella in mezzo o comincia con una parola comune; altrimenti è un nome e la sua etichetta
+        yield 'NUMERO ORDINE ID: è un’etichetta' => ['ORD: ROSSI MARIO;NUMERO ORDINE ID: 7', 'ORD: [nome];NUMERO ORDINE ID: 7'];
+        yield 'due persone con il punto e virgola e CAUSALE: in fondo' => ['ORD: ROSSI MARIO;BIANCHI LUCA CAUSALE: QUOTA', 'ORD: [nome];[nome] CAUSALE: QUOTA'];
+        yield 'etichetta con particella dopo un nome' => ['ORD: ROSSI MARIO;TIPO DI PAGAMENTO: SEPA', 'ORD: [nome];TIPO DI PAGAMENTO: SEPA'];
+
         // rischi dichiarati con uno shortcut nel mascheratore: restano in chiaro
         yield 'rischio dichiarato: una causale prima di una seconda persona' => ['ORD: ROSSI MARIO / QUOTA ROSSI ANNA', 'ORD: [nome] / QUOTA ROSSI ANNA'];
         yield 'rischio dichiarato: una parola di prestazione fuori elenco, prima di una ditta' => ['ORD: ROSSI MARIO IMPIANTO ACME SRL', 'ORD: ROSSI MARIO IMPIANTO ACME SRL'];
