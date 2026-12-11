@@ -191,6 +191,7 @@ class MascheratoreTest extends TestCase
         // giro 2 di revisione (#94): un'etichetta di tre parole ha una particella in mezzo o comincia con una parola comune; altrimenti è un nome e la sua etichetta
         yield 'NUMERO ORDINE ID: è un’etichetta' => ['ORD: ROSSI MARIO;NUMERO ORDINE ID: 7', 'ORD: [nome];NUMERO ORDINE ID: 7'];
         yield 'due persone con il punto e virgola e CAUSALE: in fondo' => ['ORD: ROSSI MARIO;BIANCHI LUCA CAUSALE: QUOTA', 'ORD: [nome];[nome] CAUSALE: QUOTA'];
+        yield 'nome con particella e CRO: dopo il punto e virgola' => ['ORD: ROSSI MARIO;ROSSI DE LUCA CRO: 1', 'ORD: [nome];[nome] CRO: 1'];
         yield 'etichetta con particella dopo un nome' => ['ORD: ROSSI MARIO;TIPO DI PAGAMENTO: SEPA', 'ORD: [nome];TIPO DI PAGAMENTO: SEPA'];
 
         // rischi dichiarati con uno shortcut nel mascheratore: restano in chiaro

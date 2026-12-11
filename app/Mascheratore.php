@@ -46,7 +46,7 @@ final class Mascheratore
      * Un campo che comincia dopo il punto e virgola: fino a tre parole e i due punti. Con tre parole è un'etichetta se in mezzo c'è una particella («;TIPO DI PAGAMENTO:», «;NUMERO DI RIFERIMENTO:»)
      * o se comincia con una parola comune delle etichette («;NUMERO ORDINE ID:»); altrimenti sono un nome di due parole e la sua etichetta («;BIANCHI LUCA CRO: 123», «;BIANCHI LUCA CAUSALE: QUOTA»).
      * Con la particella in mezzo, se l'ultima è CRO, TRN, RIF o ID vince il nome («;ROSSI DE LUCA CRO: 1»).
-     * shortcut: un'etichetta di tre parole senza particella e che non comincia con una parola di ETICHETTE_COMUNI («;IMPORTO ORIGINALE DIVISA:» sì, «;CAMBIO APPLICATO FISSO:» no) è letta come nome e etichetta e il suo inizio si maschera; si allunga ETICHETTE_COMUNI se lo storico ne mostra.
+     * shortcut: un'etichetta di tre parole senza particella e che non comincia con una parola di ETICHETTE_COMUNI («;CAMBIO APPLICATO FISSO:») è letta come nome e etichetta e il suo inizio si maschera; si allunga ETICHETTE_COMUNI se lo storico ne mostra.
      */
     private const ETICHETTA = '\p{L}+\.?:|\p{L}+\.?\s+\p{L}+\.?:|\p{L}+\.?\s+(?i:di|de|del|della|dello|dei|degli|delle)\s+(?!(?i:cro|trn|rif|id)(?![\p{L}]))\p{L}+\.?:|(?i:'.self::ETICHETTE_COMUNI.')(?![\p{L}])\.?\s+\p{L}+\.?\s+\p{L}+\.?:';
 
