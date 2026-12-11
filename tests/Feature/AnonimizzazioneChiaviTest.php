@@ -78,6 +78,11 @@ class AnonimizzazioneChiaviTest extends TestCase
             $this->assertNotSame($prima[$id], $chiave);
         }
         $this->assertStringNotContainsString('Bianchi', json_encode(Movimento::all()));
+        // Le chiavi di prima (sha1 con la descrizione) non restano da nessuna parte: né nei movimenti né nel registro né nei conflitti.
+        $tutto = json_encode(Movimento::withTrashed()->get()).DB::table('registro_modifiche')->get()->toJson().DB::table('import_conflitti')->get()->toJson().DB::table('import_estratti')->get()->toJson();
+        foreach ($prima as $chiave) {
+            $this->assertStringNotContainsString($chiave, $tutto);
+        }
 
         $ricarica = $this->importa();
 
