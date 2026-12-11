@@ -18,14 +18,14 @@ class MascheratoreErroriPcreTest extends TestCase
     use RefreshDatabase;
 
     /** Circa 1.600 persone unite da «E» dopo una formula: lo stack JIT di PCRE non basta. */
-    private static function testoTroppoLungo(): string
+    private static function testo_troppo_lungo(): string
     {
         return 'ORD: ROSSI MARIO'.str_repeat(' E ROSSI MARIO', 1600).' saldo';
     }
 
     public function test_un_errore_di_pcre_non_lascia_il_testo_in_chiaro_e_finisce_nel_registro_degli_errori(): void
     {
-        $uscita = (new Mascheratore(['Giulia Bianchi']))->maschera(self::testoTroppoLungo().' Giulia Bianchi');
+        $uscita = (new Mascheratore(['Giulia Bianchi']))->maschera(self::testo_troppo_lungo().' Giulia Bianchi');
 
         $this->assertStringNotContainsString('ROSSI', $uscita);
         $this->assertStringNotContainsString('Bianchi', $uscita);
@@ -61,6 +61,10 @@ class MascheratoreErroriPcreTest extends TestCase
             'A FAVORE DI VIRTUS SIENA ASD' => 'A FAVORE DI VIRTUS SIENA ASD',
             'ORD: AMICI DEL PALIO APS' => 'ORD: AMICI DEL PALIO APS',
             'Fattura da Enel Energia' => 'Fattura da Enel Energia',
+            'ORD: ACME SRL;TIPO DI PAGAMENTO: SEPA' => 'ORD: ACME SRL;TIPO DI PAGAMENTO: SEPA',
+            'BONIFICO DA AMICI DEI SOCI ODV' => 'BONIFICO DA AMICI DEI SOCI ODV',
+            'PAGAMENTO ORD.MATERIALE EDILE ACME SRL' => 'PAGAMENTO ORD.MATERIALE EDILE ACME SRL',
+            'BONIFICO DA SOCI E TERZI' => 'BONIFICO DA SOCI E TERZI',
         ];
         foreach (array_keys($testi) as $i => $testo) {
             EsempioClassificazione::create([

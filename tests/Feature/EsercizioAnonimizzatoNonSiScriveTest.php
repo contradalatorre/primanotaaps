@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Classificazione;
 use App\DatiPersonali\Anonimizzazione;
+use App\Esercizio\SchemaModelloD;
 use App\Import\Estratto;
 use App\Import\RigaEstratto;
 use App\Models\Conto;
@@ -18,7 +19,6 @@ use App\Models\RigaFigurativa;
 use App\Models\Tipologia;
 use App\Models\User;
 use App\Models\VersioneEsercizio;
-use App\Esercizio\SchemaModelloD;
 use DateTimeImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;

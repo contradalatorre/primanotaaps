@@ -17,8 +17,11 @@ use Throwable;
  */
 final class Mascheratore
 {
-    /** Solo formule bancarie specifiche: un «da» nudo prenderebbe aziende e parole comuni («POS DA AMAZON», «PRELIEVO DA ATM»). Il punto e i due punti dopo ORD/MITT. sono facoltativi («ORD: …» nell'estratto); senza spazio dopo il punto («ORD.ROSSI») vale solo se segue una parola di almeno due lettere che non sia N, NR o una che chiude il nome: «ORD.N.123» e «ORD.ACQUISTO» sono ordini. */
-    private const FORMULE = '(?<![\p{L}])(?i:a\s+favore\s+di|a\s+fav|ordinante|ord|mittente|mitt|benef|beneficiario|bonifico\s+da|per\s+conto\s+di)(?:\.(?:[:\s]++|(?=(?!(?i:n|nr|'.self::FINE_DEL_NOME.')(?![\p{L}]))\p{L}{2}))|(?![\p{L}])[:\s]+)';
+    /** Solo formule bancarie specifiche: un «da» nudo prenderebbe aziende e parole comuni («POS DA AMAZON», «PRELIEVO DA ATM»). Il punto e i due punti dopo ORD/MITT. sono facoltativi («ORD: …» nell'estratto); senza spazio dopo il punto («ORD.ROSSI») vale solo se segue una parola di almeno due lettere che non sia N, NR o una che chiude il nome: «ORD.N.123» e «ORD.ACQUISTO» sono ordini. Fanno eccezione le causali che stanno in testa davanti a una persona (CAUSALI_IN_TESTA: «ORD.SOCIO ROSSI MARIO», «MITT.QUOTA ROSSI MARIO»). */
+    private const FORMULE = '(?<![\p{L}])(?i:a\s+favore\s+di|a\s+fav|ordinante|ord|mittente|mitt|benef|beneficiario|bonifico\s+da|per\s+conto\s+di)(?:\.(?:[:\s]++|(?=(?!(?i:n|nr|'.self::FINE_DEL_NOME.')(?![\p{L}]))\p{L}{2}|(?i:'.self::CAUSALI_IN_TESTA.')(?![\p{L}])))|(?![\p{L}])[:\s]+)';
+
+    /** Parole di FINE_DEL_NOME che, subito dopo «ORD.» o «MITT.» senza spazio, sono la causale in testa e non un oggetto d'ordine («ORD.MATERIALE EDILE»): il nome che segue si maschera. */
+    private const CAUSALI_IN_TESTA = 'socio|socia|soci|associato|associati|quota|quote|rimborso|contributo|donazione|offerta|iscrizione|tessera|tesseramento|abbonamento|acconto|saldo|anticipo|rata|compenso|pagamento|causale';
 
     /** I titoli con il punto («SIG.», «DOTT.SSA»...): prefisso della persona, restano in chiaro. Senza il punto sono una parola come le altre. */
     private const TITOLO = '(?i:sig\.?ra\.?|dott\.?ssa\.?|prof\.?ssa\.?|(?:sig|dott|dr|prof|avv|ing|geom|rag|arch|cav|comm)\.)\s*';
@@ -39,14 +42,15 @@ final class Mascheratore
      */
     private const SEPARATORE = '(?:\s++(?:[eE]\/[oO]|[eE&\-]|(?i:per\s+conto\s+di))\s++|\s*+[,\/–—]\s*+|\s*+;\s*+(?!'.self::ETICHETTA.'))(?!'.self::FORMULE.')';
 
-    /** Un campo che comincia dopo il punto e virgola: fino a tre parole e i due punti. Con tre parole, se l'ultima è una di FINE_DEL_NOME («CRO:», «TRN:») sono un nome di due parole e la sua etichetta («;BIANCHI LUCA CRO: 123»). */
-    private const ETICHETTA = '\p{L}+\.?:|\p{L}+\.?\s+\p{L}+\.?:|\p{L}+\.?\s+\p{L}+\.?\s+(?!(?i:'.self::FINE_DEL_NOME.')(?![\p{L}]))\p{L}+\.?:';
+    /** Un campo che comincia dopo il punto e virgola: fino a tre parole e i due punti. Con tre parole, se l'ultima è un'etichetta bancaria nota («CRO:», «TRN:», «RIF:», «ID:») sono un nome di due parole e la sua etichetta («;BIANCHI LUCA CRO: 123»); ogni altra etichetta di tre parole resta tale («;TIPO DI PAGAMENTO:», «;NUMERO DI RIFERIMENTO:»). */
+    private const ETICHETTA = '\p{L}+\.?:|\p{L}+\.?\s+\p{L}+\.?:|\p{L}+\.?\s+\p{L}+\.?\s+(?!(?i:cro|trn|rif|id)(?![\p{L}]))\p{L}+\.?:';
 
     /** Dove il nome finisce: parole che nei testi bancari seguono il nome, e non lo sono (nei testi tutto maiuscolo la maiuscola non le distingue dal nome). Una stringa con le parole separate da «|» perché entra anche nell'espressione di FORMULE. */
-    private const FINE_DEL_NOME = 'per|socio|socia|soci|associati|associato|palio|bolletta|bollette|utenza|utenze|fornitura|energia|canone|assicurazione|polizza|imposta|tassa|multa|biglietto|biglietti|serata|pranzo|acquisto|ricarica|stipendio|causale|rif|riferimento|cro|trn|saldo|iban'
+    private const FINE_DEL_NOME = 'per|socio|socia|soci|associati|associato|palio|bolletta|bollette|utenza|utenze|fornitura|energia|canone|assicurazione|polizza|imposta|tassa|multa|biglietto|biglietti|serata|pranzo|acquisto|ricarica|stipendio|causale|rif|riferimento|cro|trn|id|saldo|iban'
         .'|quota|quote|rimborso|contributo|sponsorizzazione|acconto|iscrizione|cena|affitto|compenso|pagamento|fattura|spese'
         .'|donazione|offerta|tessera|tesseramento|rata|anticipo|abbonamento|cauzione|caparra|ricevuta|lezione'
-        .'|noleggio|servizio|servizi|lavori|lavoro|forniture|manutenzione|consulenza|trasporto|trasporti|prestazione|vendita|riparazione|installazione';
+        .'|noleggio|servizio|servizi|lavori|lavoro|forniture|manutenzione|consulenza|trasporto|trasporti|prestazione|vendita|riparazione|installazione'
+        .'|materiale|materiali|merce|merci|prodotti|articoli';
 
     /**
      * Forme societarie e del terzo settore: stanno in fondo al nome dell'ente («Panificio Rossi S.n.c.», «PASTICCERIA IL DOLCE FORNO SRL»), quindi salvano il pezzo in qualunque posizione compaiano (senza punti e maiuscole),
@@ -209,7 +213,12 @@ final class Mascheratore
         }, mb_str_split(Str::ascii(str_replace('’', "'", $p))))), $parti));
         $una = '(?:'.implode('|', $parole).')(?![\p{L}\d])';
 
-        return '/(?<![\p{L}\d])'.$una.'(?:\s+'.$una.')*/iu';
+        return '/(?<![\p{L}\d])'.$una.'(?:\s+'.$una.')*+/iu'; // possessiva: senza punti di ritorno non esaurisce lo stack JIT con migliaia di parole di seguito
+    }
+
+    private static function chiudeIlNome(string $parola): bool
+    {
+        return in_array($parola, explode('|', self::FINE_DEL_NOME), true) || in_array($parola, self::ENTI, true);
     }
 
     /**
@@ -228,6 +237,7 @@ final class Mascheratore
         $testa = '';
         $nome = [];
         $fine = count($pezzi);
+        $particella = false;
         $formaPiuAvanti = array_filter($pezzi, fn (string $p, int $i) => $i % 2 === 0 && in_array(mb_strtolower(str_replace('.', '', Str::ascii($p))), self::FORME_DELL_ENTE, true), ARRAY_FILTER_USE_BOTH) !== [];
         foreach ($pezzi as $i => $pezzo) {
             if ($i % 2 === 0) {
@@ -235,10 +245,13 @@ final class Mascheratore
                 if (in_array($parola, self::FORME_DELL_ENTE, true) || ($i === 0 && in_array($parola, self::ENTI, true))) {
                     return $candidato;
                 }
-                // «terzi» è anche un cognome: chiude il nome solo come «per conto di terzi», cioè subito dopo «per conto di».
-                $terzi = $nome === [] && $dopoPerContoDi && in_array($parola, ['terzi', 'terzo'], true);
-                $dentroUnEnte = $formaPiuAvanti && in_array($parola, self::NEL_NOME_DELL_ENTE, true);
-                if (! $dentroUnEnte && ($terzi || in_array($parola, explode('|', self::FINE_DEL_NOME), true) || in_array($parola, self::ENTI, true))) {
+                // «terzi» è anche un cognome: chiude il nome solo da solo, senza un nome proprio dopo («soci e terzi»), o subito dopo «per conto di».
+                $prossima = isset($pezzi[$i + 2]) ? mb_strtolower(str_replace('.', '', Str::ascii($pezzi[$i + 2]))) : null;
+                $terzi = $nome === [] && in_array($parola, ['terzi', 'terzo'], true) && ($dopoPerContoDi || $prossima === null || self::chiudeIlNome($prossima));
+                // «palio», «soci», «associati» stanno nel nome di un ente («Amici del Palio APS») solo dopo una particella («del»); dopo un nome di persona chiudono il nome come sempre.
+                $dentroUnEnte = $formaPiuAvanti && $particella && in_array($parola, self::NEL_NOME_DELL_ENTE, true);
+                $particella = $particella || in_array($parola, ['de', 'del', 'della', 'dei', 'degli', 'di'], true);
+                if (! $dentroUnEnte && ($terzi || self::chiudeIlNome($parola))) {
                     if ($nome === [] && $primaPersona) {
                         $testa .= $pezzo;
 
