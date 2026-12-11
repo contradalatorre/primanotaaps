@@ -2,8 +2,8 @@
 
 namespace App\DatiPersonali;
 
-use App\Mail\AnonimizzazioneProposta;
 use App\Esercizio\Deposito;
+use App\Mail\AnonimizzazioneProposta;
 use App\Mascheratore;
 use App\Models\DatiEsercizio;
 use App\Models\Movimento;
