@@ -89,7 +89,8 @@ class EsercizioAnonimizzatoNonSiScriveTest extends TestCase
         $import = ImportEstratto::latest('id')->firstOrFail();
         $this->anonimizza();
 
-        $this->post("/import/{$import->id}/conferma")->assertSessionHasErrors('estratto');
+        // #96: le righe dell'anno anonimizzato si scartano in silenzio (come «presenti»), senza errore e senza movimenti nuovi.
+        $this->post("/import/{$import->id}/conferma")->assertSessionHasNoErrors();
 
         $this->assertSame(0, Movimento::count());
     }
@@ -185,19 +186,23 @@ class EsercizioAnonimizzatoNonSiScriveTest extends TestCase
         $this->assertNull(VersioneEsercizio::where('esercizio', 2026)->value('motivazione_riapertura'));
     }
 
-    public function test_una_riga_con_lo_stesso_codice_ma_di_un_altro_anno_si_giudica_dall_anno_del_movimento_gia_presente(): void
+    /**
+     * #96: dopo l'anonimizzazione la chiave dei movimenti è casuale e conta l'anno della riga del file, non la chiave: con un codice (PayPal) una riga dell'anno anonimizzato è «presente»
+     * anche se la chiave non coincide. Il limite noto (shortcut in `Conto::classifica`): la stessa transazione con la data del giorno dopo, in un anno non anonimizzato, non si riconosce più.
+     */
+    public function test_una_riga_dell_anno_anonimizzato_si_scarta_e_una_con_la_data_di_un_altro_anno_e_il_limite_noto(): void
     {
         $paypal = Conto::factory()->create(['tipo' => 'paypal', 'nome' => 'PayPal', 'formato_import' => 'paypal_csv', 'riga_modello_d' => 'depositi', 'aperto_il' => '2026-01-01', 'saldo_iniziale' => 0]);
-        $presente = Movimento::factory()->create(['conto_id' => $paypal->id, 'verso' => 'entrata', 'importo' => 2000, 'data' => '2026-12-31', 'chiave' => 'COD123', 'descrizione' => '[controparte PayPal]']);
+        Movimento::factory()->create(['conto_id' => $paypal->id, 'verso' => 'entrata', 'importo' => 2000, 'data' => '2026-12-31', 'chiave' => 'anon:'.bin2hex(random_bytes(16)), 'descrizione' => '[controparte PayPal]']);
         $this->anonimizza(2026);
-        // il file porta la stessa transazione con la data del giorno dopo (fuso orario): è l'anno del movimento a dire che è anonimizzato
-        $riga = new RigaEstratto('2027-01-01', null, 'Pagamento ricevuto', 'Donatrice Finta', 2000, null, 'COD123');
+        $stessoAnno = new RigaEstratto('2026-12-31', null, 'Pagamento ricevuto', 'Donatrice Finta', 2000, null, 'COD123');
+        $giornoDopo = new RigaEstratto('2027-01-01', null, 'Pagamento ricevuto', 'Donatrice Finta', 2000, null, 'COD123');
 
-        $esito = $paypal->classifica(new Estratto([$riga], null, null));
+        $esito = $paypal->classifica(new Estratto([$stessoAnno, $giornoDopo], null, null));
 
-        $this->assertSame([0, 1, 0], [count($esito['nuove']), count($esito['presenti']), count($esito['conflitti'])]);
+        $this->assertSame([1, 1, 0], [count($esito['nuove']), count($esito['presenti']), count($esito['conflitti'])]);
+        $this->assertSame('2027-01-01', $esito['nuove'][0]->data);
         $this->assertSame(0, ImportConflitto::count());
-        $this->assertSame($presente->id, Movimento::where('chiave', 'COD123')->sole()->id);
     }
 
     public function test_un_esercizio_non_anonimizzato_si_scrive_come_prima(): void

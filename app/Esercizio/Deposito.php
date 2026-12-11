@@ -87,7 +87,7 @@ final class Deposito
     }
 
     /** Le chiavi si ordinano (le liste no): riletta dalla colonna JSON, l'istantanea salvata ha le chiavi in un altro ordine, e il piede non deve cambiare. */
-    private static function improntaDi(array $istantanea): string
+    public static function improntaDi(array $istantanea): string
     {
         $ordina = function (array $a) use (&$ordina): array {
             array_is_list($a) || ksort($a, SORT_STRING);
@@ -98,15 +98,22 @@ final class Deposito
         return strtoupper(substr(sha1(json_encode($ordina($istantanea))), 0, 8));
     }
 
-    /** Il piede del PDF di deposito: l'esercizio, l'approvazione e l'impronta da riscrivere nel modulo. */
+    /**
+     * Il piede del PDF di deposito: l'esercizio, l'approvazione e l'impronta da riscrivere nel modulo. Di un esercizio depositato l'impronta è quella salvata al deposito
+     * (`impronta_deposito`, #96): l'anonimizzazione maschera l'istantanea e quella ricalcolata cambierebbe, mentre il file inviato porta quella di allora. Senza la colonna
+     * (un deposito di prima) si ricalcola, e per un esercizio non anonimizzato è la stessa. Dopo l'anonimizzazione il piede lo dice, prima dell'impronta (che resta l'ultima cosa).
+     */
     public static function piede(array $istantanea): string
     {
+        $dati = DatiEsercizio::per($istantanea['esercizio']);
         $approvazione = 'approvato il '.Carbon::parse($istantanea['approvata_il'])->format('d/m/Y').' · versione '.$istantanea['versione'];
 
         // Un'istantanea salvata prima del passaggio di consegne non ha la chiave e non stampa niente: il file rifatto resta uguale a quello depositato.
         $predisposto = ($istantanea['predisposto_da'] ?? null) === null ? '' : ' · predisposto da '.$istantanea['predisposto_da'];
+        $anonimizzato = $dati->anonimizzato_il === null ? '' : ' · anonimizzato il '.$dati->anonimizzato_il->format('d/m/Y');
+        $impronta = ($dati->stato === 'depositato' ? VersioneEsercizio::vigente($istantanea['esercizio'])?->impronta_deposito : null) ?? self::improntaDi($istantanea);
 
-        return 'Esercizio '.$istantanea['esercizio'].' · '.$approvazione.$predisposto.' · impronta '.self::improntaDi($istantanea);
+        return 'Esercizio '.$istantanea['esercizio'].' · '.$approvazione.$predisposto.$anonimizzato.' · impronta '.$impronta;
     }
 
     /** L'istantanea del deposito, solo se l'esercizio è depositato: da lì si leggono i prospetti (#12, #18). */
@@ -134,7 +141,7 @@ final class Deposito
 
     /**
      * Il PDF/A-1b: indice in prima pagina, il Modello D e gli allegati delle raccolte occasionali. Né l'ora né nulla che cambi da un'esecuzione all'altra:
-     * il file è funzione dell'istantanea, quindi quello scaricato prima dell'invio e quello di dopo dicono la stessa cosa. L'unico nome di persona è «predisposto da» nel piede (decisione del passaggio di consegne, #70: la storia 143 di #33 chiede nessun nome).
+     * il file è funzione dell'istantanea (e, per il piede, dell'impronta salvata e dell'anonimizzazione, #96), quindi quello scaricato prima dell'invio e quello di dopo dicono la stessa cosa. L'unico nome di persona è «predisposto da» nel piede (decisione del passaggio di consegne, #70: la storia 143 di #33 chiede nessun nome).
      * Con le raccolte che non quadrano con C2 o senza la motivazione richiesta non c'è un PDF da depositare (422): l'approvazione lo impedisce già, qui si difende il file.
      */
     public static function pdf(array $istantanea): string
@@ -195,7 +202,8 @@ final class Deposito
             Conto::orderBy('id')->lockForUpdate()->get(['id']);
             Movimento::whereBetween('data', ["$anno-01-01", "$anno-12-31"])->orderBy('id')->lockForUpdate()->get(['id']);
 
-            $versione->forceFill(['depositata_il' => $data, 'depositata_da' => $utente->id, 'istantanea_deposito' => self::ingressi($anno, $versione)])->save();
+            // L'impronta è quella appena controllata, cioè quella stampata sul file firmato e inviato (#96).
+            $versione->forceFill(['depositata_il' => $data, 'depositata_da' => $utente->id, 'istantanea_deposito' => self::ingressi($anno, $versione), 'impronta_deposito' => strtoupper(trim($impronta))])->save();
             $dati->forceFill(['stato' => 'depositato'])->save();
             RegistroModifica::create([
                 'user_id' => $utente->id, 'oggetto_tipo' => 'esercizio', 'oggetto_id' => $anno, 'azione' => 'depositato',

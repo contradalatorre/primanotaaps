@@ -109,7 +109,9 @@ final class Raccolte
             self::controllaScrivibile($dati, $anno);
             $raccolta = RaccoltaOccasionale::firstOrNew(['iniziativa_id' => $iniziativa, 'esercizio' => $anno]);
             $prima = $raccolta->exists ? $raccolta->istantanea() : null;
-            $raccolta->fill($campi)->save();
+            // Come per le liberalità (#94, #65): il testo libero finisce nel PDF di deposito e lo vede chi ha `vedere` senza mascheratura.
+            $mascheratore = Mascheratore::degliUtenti();
+            $raccolta->fill(array_merge($campi, array_map(fn ($testo) => $testo === null ? null : $mascheratore->maschera($testo), array_intersect_key($campi, array_flip(RaccoltaOccasionale::TESTI)))))->save();
             if ($prima !== $raccolta->refresh()->istantanea()) {
                 RegistroModifica::registra($utente, $raccolta, $prima === null ? 'creato' : 'modificato', $prima, $raccolta->istantanea());
             }

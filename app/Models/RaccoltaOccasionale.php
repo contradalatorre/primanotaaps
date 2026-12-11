@@ -12,6 +12,9 @@ class RaccoltaOccasionale extends Model
     /** I campi che l'operatore scrive nel modulo: testi, date e importi. */
     public const CAMPI = ['dal', 'al', 'occasione', 'beni_servizi', 'descrizione', 'luogo', 'modalita', 'finalita', 'dettaglio_costi', 'attivita_destinazione_id', 'beni_modico_numero', 'beni_modico_prezzo', 'elargizioni_persone_fisiche', 'elargizioni_persone_giuridiche', 'motivazione'];
 
+    /** I campi di testo libero (#94, #96): si mascherano al salvataggio e all'anonimizzazione, anche nelle istantanee. */
+    public const TESTI = ['occasione', 'beni_servizi', 'descrizione', 'luogo', 'modalita', 'finalita', 'dettaglio_costi', 'motivazione'];
+
     protected $table = 'raccolte_occasionali';
 
     protected $guarded = [];

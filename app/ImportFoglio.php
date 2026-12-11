@@ -5,6 +5,7 @@ namespace App;
 use App\Import\Estratto;
 use App\Import\RigaEstratto;
 use App\Models\Conto;
+use App\Models\DatiEsercizio;
 use App\Models\Movimento;
 use App\Models\User;
 use Illuminate\Support\Carbon;
@@ -80,8 +81,11 @@ final class ImportFoglio
     {
         $chiavi = array_flip(array_map(fn (RigaEstratto $r) => $r->chiave(), $estratto->righe));
 
+        // Gli anni anonimizzati hanno la chiave casuale (#96) e `classifica` ne scarta le righe del file: i loro movimenti non sono «spariti».
+        $anonimizzati = DatiEsercizio::anniAnonimizzati();
+
         return $conto->movimenti()->whereNotNull('import_estratto_id')->whereNotNull('chiave')->orderBy('data')->orderBy('id')->get()
-            ->reject(fn (Movimento $m) => isset($chiavi[$m->chiave]))->values();
+            ->reject(fn (Movimento $m) => isset($chiavi[$m->chiave]) || in_array($m->data->year, $anonimizzati, true))->values();
     }
 
     /**

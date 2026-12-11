@@ -2,10 +2,12 @@
 
 namespace App\DatiPersonali;
 
+use App\Esercizio\Deposito;
 use App\Mail\AnonimizzazioneProposta;
 use App\Mascheratore;
 use App\Models\DatiEsercizio;
 use App\Models\Movimento;
+use App\Models\RaccoltaOccasionale;
 use App\Models\RegistroModifica;
 use App\Models\TesoriereInCarica;
 use App\Models\User;
@@ -27,9 +29,6 @@ final class Anonimizzazione
 {
     /** Anni dalla fine dell'esercizio (#27: «Conservazione»). */
     public const ANNI = 10;
-
-    /** I testi liberi di una raccolta occasionale (`RaccoltaOccasionale::CAMPI`): con quelli del suo registro. */
-    private const TESTI_RACCOLTA = ['occasione', 'beni_servizi', 'descrizione', 'luogo', 'modalita', 'finalita', 'dettaglio_costi', 'motivazione'];
 
     /**
      * L'ultimo esercizio finito da `ANNI` anni: il 31 dicembre di quell'anno più dieci anni è oggi o prima.
@@ -60,8 +59,9 @@ final class Anonimizzazione
      * Sui conti PayPal la descrizione è il nome di chi paga (colonna «Nome»), senza formule che il mascheratore riconosca e anche per chi non è un utente: diventa `[controparte PayPal]`, come per l'AI
      * (`SuggerimentiAi::descrizione`), nei movimenti, nei conflitti di import e nel registro (#94).
      * Anche il testo libero dell'anno: righe figurative, destinazioni dell'avanzo, raccolte occasionali e liberalità, motivazione di una riapertura, e le righe del registro di quegli oggetti e dell'esercizio (#94).
-     * Vale anche per gli eliminati. Non è una scrittura di movimenti nel senso di #60: l'esercizio depositato resta depositato e la sua istantanea (versione approvata e deposito) non si tocca,
-     * perché non ha mai nomi di persone fisiche (#27, «Esportazioni»: Modello D, rendiconto e PDF di deposito non hanno un campo controparte) e le sue cifre sono ciò che la conservazione tiene.
+     * Vale anche per gli eliminati. Non è una scrittura di movimenti nel senso di #60: l'esercizio depositato resta depositato e le cifre della sua istantanea (versione approvata e deposito) sono ciò che la conservazione tiene.
+     * Nell'istantanea non ci sono movimenti né controparti (#27, «Esportazioni»), ma ci sono i testi liberi (raccolte, liberalità, destinazioni dell'avanzo): si mascherano (#96, `mascheraIstantanee`),
+     * e l'impronta del PDF depositato resta quella del file inviato. La chiave dei movimenti, che contiene la descrizione, diventa casuale (#96).
      *
      * Dopo la conferma l'esercizio non si scrive più (`DatiEsercizio::controllaNonAnonimizzato`).
      * shortcut: il dizionario del mascheratore sono gli utenti (non c'è un'anagrafica dei soci) e non c'è un'anteprima. Da chiudere quando c'è l'anagrafica o se serve un'anteprima.
@@ -78,7 +78,7 @@ final class Anonimizzazione
     {
         $movimenti = collect();
         $blocca = function () use ($anno, &$movimenti) {
-            $movimenti = Movimento::withTrashed()->whereBetween('data', ["$anno-01-01", "$anno-12-31"])->orderBy('id')->lockForUpdate()->get(['id', 'conto_id', 'descrizione', 'causale', 'motivazione_eliminazione']);
+            $movimenti = Movimento::withTrashed()->whereBetween('data', ["$anno-01-01", "$anno-12-31"])->orderBy('id')->lockForUpdate()->get(['id', 'conto_id', 'chiave', 'descrizione', 'causale', 'motivazione_eliminazione']);
         };
 
         // Prima, senza blocchi: `sottoBlocchi` crea la riga dei dati e un anno sbagliato non deve lasciarne una vuota. Il controllo che vale è quello sotto, a riga bloccata.
@@ -99,6 +99,8 @@ final class Anonimizzazione
                 DB::table('movimenti')->where('id', $m->id)->update([
                     'descrizione' => isset($paypal[$m->id]) ? Mascheratore::CONTROPARTE_PAYPAL : $maschera($m->descrizione), 'causale' => $maschera($m->causale),
                     'motivazione_eliminazione' => $maschera($m->motivazione_eliminazione), 'updated_at' => now(),
+                    // La chiave contiene la descrizione (sha1, o il codice di PayPal e Satispay): con il dump si proverebbero i nomi (#96). `Conto::classifica` non la usa più per gli anni anonimizzati.
+                    ...($m->chiave === null ? [] : ['chiave' => 'anon:'.bin2hex(random_bytes(16))]),
                 ]);
             }
             foreach (array_chunk($ids, 500) as $gruppo) {
@@ -130,7 +132,8 @@ final class Anonimizzazione
             self::mascheraRighe(DB::table('righe_figurative')->where('esercizio', $anno), ['descrizione'], $maschera);
             self::mascheraRighe(DB::table('destinazioni_avanzo')->where('esercizio', $anno), ['descrizione', 'nota'], $maschera);
             self::mascheraRighe(DB::table('versioni_esercizio')->where('esercizio', $anno), ['motivazione_riapertura'], $maschera);
-            $raccolte = self::mascheraRighe(DB::table('raccolte_occasionali')->where('esercizio', $anno), self::TESTI_RACCOLTA, $maschera);
+            self::mascheraIstantanee($anno, $maschera);
+            $raccolte = self::mascheraRighe(DB::table('raccolte_occasionali')->where('esercizio', $anno), RaccoltaOccasionale::TESTI, $maschera);
             foreach (array_chunk($raccolte, 500) as $gruppo) {
                 self::mascheraRighe(DB::table('liberalita_non_monetarie')->whereIn('raccolta_id', $gruppo), ['descrizione', 'documento'], $maschera);
             }
@@ -152,7 +155,7 @@ final class Anonimizzazione
                 DB::table('note')->whereIn('id', $gruppo)->delete(); // le menzioni vanno con loro (chiave esterna a cascata)
             }
             $righe += self::ripulisciRegistro($delAnno('destinazione_avanzo'), ['descrizione', 'nota'], $maschera);
-            $righe += self::ripulisciRegistro($delAnno('raccolta_occasionale'), [...self::TESTI_RACCOLTA, 'liberalita'], $maschera);
+            $righe += self::ripulisciRegistro($delAnno('raccolta_occasionale'), [...RaccoltaOccasionale::TESTI, 'liberalita'], $maschera);
             $righe += self::ripulisciRegistro($registro('esercizio')->where('oggetto_id', $anno), [], $maschera); // approvazione e riapertura: la motivazione
 
             $dati[$anno]->forceFill(['anonimizzato_il' => now(), 'anonimizzato_da' => $utente->id])->save();
@@ -162,6 +165,64 @@ final class Anonimizzazione
 
             return $esito;
         }, Permesso::GestireUtenti, $blocca);
+    }
+
+    /**
+     * Le istantanee di ogni versione dell'anno (#96): pagine e PDF di un esercizio approvato o depositato leggono da lì, non dalle tabelle. Si mascherano solo i testi liberi noti,
+     * negli stessi punti del prospetto: i campi della relazione di ogni raccolta, descrizione e documento delle sue liberalità, descrizione e nota delle destinazioni dell'avanzo.
+     * (I figurativi non ci sono: il Modello D ne tiene le somme per area, senza descrizione.) L'impronta del deposito si fissa prima, se la versione non l'ha: il PDF già inviato la porta,
+     * e dopo la maschera quella ricalcolata sarebbe un'altra. Nell'istantanea del deposito i prospetti stanno sotto `prospetti`.
+     */
+    private static function mascheraIstantanee(int $anno, Closure $maschera): void
+    {
+        foreach (DB::table('versioni_esercizio')->where('esercizio', $anno)->lockForUpdate()->get(['id', 'istantanea', 'istantanea_deposito', 'impronta_deposito']) as $v) {
+            $istantanea = json_decode($v->istantanea, true) ?? [];
+            $deposito = $v->istantanea_deposito === null ? null : json_decode($v->istantanea_deposito, true);
+            $nuove = [];
+            if ($deposito !== null) {
+                if ($v->impronta_deposito === null) {
+                    $nuove['impronta_deposito'] = Deposito::improntaDi($deposito);
+                }
+                $nuovo = $deposito;
+                $nuovo['prospetti'] = self::mascheraProspetti($deposito['prospetti'] ?? [], $maschera);
+                if ($nuovo !== $deposito) {
+                    $nuove['istantanea_deposito'] = json_encode($nuovo, JSON_UNESCAPED_UNICODE);
+                }
+            }
+            if (($mascherata = self::mascheraProspetti($istantanea, $maschera)) !== $istantanea) {
+                $nuove['istantanea'] = json_encode($mascherata, JSON_UNESCAPED_UNICODE);
+            }
+            if ($nuove !== []) {
+                DB::table('versioni_esercizio')->where('id', $v->id)->update($nuove);
+            }
+        }
+    }
+
+    /** @return array i prospetti di `Verifiche::istantanea` con i testi liberi mascherati */
+    private static function mascheraProspetti(array $p, Closure $maschera): array
+    {
+        $campi = function (array $riga, array $nomi) use ($maschera): array {
+            foreach ($nomi as $nome) {
+                if (is_string($riga[$nome] ?? null)) {
+                    $riga[$nome] = $maschera($riga[$nome]);
+                }
+            }
+
+            return $riga;
+        };
+        foreach ($p['rendiconto']['destinazione']['righe'] ?? [] as $i => $riga) {
+            $p['rendiconto']['destinazione']['righe'][$i] = $campi($riga, ['descrizione', 'nota']);
+        }
+        foreach ($p['raccolte']['raccolte'] ?? [] as $i => $raccolta) {
+            if (isset($raccolta['relazione']['campi'])) {
+                $p['raccolte']['raccolte'][$i]['relazione']['campi'] = $campi($raccolta['relazione']['campi'], RaccoltaOccasionale::TESTI);
+            }
+            foreach ($raccolta['liberalita'] ?? [] as $j => $liberalita) {
+                $p['raccolte']['raccolte'][$i]['liberalita'][$j] = $campi($liberalita, ['descrizione', 'documento']);
+            }
+        }
+
+        return $p;
     }
 
     /**

@@ -191,7 +191,7 @@ L'unico PDF/A-1b da firmare e inviare al RUNTS: indice in prima pagina e Modello
 _Avoid_: PDF definitivo
 
 **Istantanea del deposito**:
-Ciò che il PDF di deposito stampa, salvato sulla versione al momento della data dell'invio e mai più cambiato: da lì si leggono Modello D, rendiconto per l'assemblea, test ed esportazioni di un esercizio depositato, identici al PDF. La riapertura la lascia nello storico con la sua versione.
+Ciò che il PDF di deposito stampa, salvato sulla versione al momento della data dell'invio e mai più cambiato (salvo l'anonimizzazione, che ne maschera i testi liberi): da lì si leggono Modello D, rendiconto per l'assemblea, test ed esportazioni di un esercizio depositato, identici al PDF. La riapertura la lascia nello storico con la sua versione.
 _Avoid_: copia, fotografia
 
 **Preventivo**:
@@ -297,7 +297,7 @@ _Avoid_: badge, trofeo
 ### Dati personali
 
 **Anonimizzazione**:
-La rimozione dei dati personali da un esercizio dieci anni dopo la sua fine, che ne tiene importi e classificazione e sostituisce le persone con il loro tipo ("Socio", "Privato"); la propone l'app e la conferma l'Amministratore. La conferma va nel registro delle modifiche, che per quei movimenti perde i nomi (l'unica eccezione alla sola aggiunta); anche un esercizio depositato si anonimizza, ma la sua istantanea del deposito no, perché non ha nomi di controparti (solo «predisposto da», #70).
+La rimozione dei dati personali da un esercizio dieci anni dopo la sua fine, che ne tiene importi e classificazione e sostituisce le persone con il loro tipo ("Socio", "Privato"); la propone l'app e la conferma l'Amministratore. La conferma va nel registro delle modifiche, che per quei movimenti perde i nomi (l'unica eccezione alla sola aggiunta); anche un esercizio depositato si anonimizza: nell'istantanea (di ogni versione e del deposito) si mascherano solo i testi liberi noti (raccolte occasionali, liberalità, destinazioni dell'avanzo), non ci sono nomi di controparti (resta «predisposto da», #70); l'impronta del PDF depositato resta quella del file inviato (colonna propria) e un PDF riscaricato dopo dice «anonimizzato il …»; la chiave dei movimenti diventa casuale (#96).
 _Avoid_: cancellazione, pulizia, scadenza
 
 **Registro delle modifiche**:
