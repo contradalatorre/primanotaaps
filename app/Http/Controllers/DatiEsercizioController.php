@@ -23,6 +23,7 @@ class DatiEsercizioController extends Controller
     /** Il PDF di deposito e l'istantanea portano costi figurativi, destinazione dell'avanzo e criterio di riparto: dopo il deposito non si scrivono più (#60), come l'annotazione in calce. */
     private static function nonDepositato(DatiEsercizio $dati): void
     {
+        DatiEsercizio::controllaNonAnonimizzato([$dati->esercizio], 'stato'); // un esercizio anonimizzato non riceve nomi nuovi (#69, #94)
         if ($dati->stato === 'depositato') {
             throw ValidationException::withMessages(['stato' => "L'esercizio {$dati->esercizio} è depositato: i suoi dati non si cambiano più. Per correggere un errore l'Amministratore lo riapre."]);
         }

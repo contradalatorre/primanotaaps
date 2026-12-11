@@ -465,6 +465,19 @@ class ImportFoglioCassaTest extends TestCase
         $this->assertSame($prima, $movimento->refresh()->imputazioni()->with('tipologia')->first()->tipologia->nome); // la proposta di prima resta: l'esercizio non si tocca
     }
 
+    public function test_una_riga_cambiata_non_riapplica_ai_movimenti_di_un_esercizio_anonimizzato(): void
+    {
+        $this->importa(self::foglio([[new DateTimeImmutable('2026-01-10'), 'Assicurazioni', 'Polizza A', null, null, 10, 490]]));
+        $movimento = Movimento::where('descrizione', 'Polizza A')->firstOrFail();
+        $prima = $movimento->imputazioni()->with('tipologia')->first()->tipologia->nome;
+        DatiEsercizio::create(['esercizio' => 2026, 'criterio_riparto' => 'ricavi', 'figurativi_dichiarati' => false, 'anonimizzato_il' => now()]); // #69
+
+        $this->salvaRiga('Assicurazioni', ['tipologia_id' => Tipologia::where('nome', 'Utenze')->value('id'), 'area' => 'E'])->assertSessionHasNoErrors();
+
+        $this->assertNotSame('Utenze', $prima);
+        $this->assertSame($prima, $movimento->refresh()->imputazioni()->with('tipologia')->first()->tipologia->nome); // un esercizio anonimizzato non si tocca
+    }
+
     public function test_i_movimenti_nuovi_di_un_esercizio_approvato_non_ricevono_la_proposta_della_tabella(): void
     {
         DatiEsercizio::create(['esercizio' => 2026, 'criterio_riparto' => 'ricavi', 'figurativi_dichiarati' => false, 'stato' => 'approvato']);

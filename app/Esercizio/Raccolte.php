@@ -3,6 +3,7 @@
 namespace App\Esercizio;
 
 use App\Euro;
+use App\Mascheratore;
 use App\Models\Attivita;
 use App\Models\Conto;
 use App\Models\DatiEsercizio;
@@ -123,7 +124,9 @@ final class Raccolte
         return DatiEsercizio::sottoBlocco($utente, $anno, function (DatiEsercizio $dati) use ($utente, $anno, $iniziativa, $campi) {
             self::controllaScrivibile($dati, $anno);
             $raccolta = RaccoltaOccasionale::firstOrCreate(['iniziativa_id' => $iniziativa, 'esercizio' => $anno]);
-            $riga = $raccolta->liberalita()->create($campi);
+            // Il prospetto della raccolta finisce nel PDF di deposito e lo vede chi ha `vedere` senza mascheratura: i testi liberi si mascherano qui (#94, #65).
+            $mascheratore = Mascheratore::degliUtenti();
+            $riga = $raccolta->liberalita()->create(array_merge($campi, array_map($mascheratore->maschera(...), array_intersect_key($campi, ['descrizione' => 1, 'documento' => 1]))));
             RegistroModifica::registra($utente, $raccolta, 'liberalita_aggiunta', null, ['esercizio' => $anno, 'liberalita' => self::testo($riga)]);
 
             return $riga;

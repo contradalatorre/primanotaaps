@@ -134,13 +134,14 @@ class Conto extends Model
             ->map(fn (ImportConflitto $c) => $c->movimento_id.'|'.RigaEstratto::daArray($c->riga)->impronta())->flip();
         $risultato = ['nuove' => [], 'presenti' => [], 'conflitti' => []];
         // Un esercizio anonimizzato (#69) ha i testi cambiati: la riga del file non è mai «uguale» e il conflitto salverebbe il testo grezzo, con i nomi. Le sue righe già presenti si scartano in silenzio, come «presenti».
+        // Conta l'anno del movimento già presente, non quello della riga: con una chiave che è un codice (PayPal, Satispay) la data del file può cadere in un altro anno (fuso orario, data valuta; #94).
         $anonimizzati = $esistenti->isEmpty() ? [] : DatiEsercizio::anniAnonimizzati();
 
         foreach ($estratto->righe as $riga) {
             $uguali = $esistenti->get($riga->chiave(), collect());
             if ($uguali->isEmpty()) {
                 $risultato['nuove'][] = $riga;
-            } elseif (in_array((int) substr($riga->data, 0, 4), $anonimizzati, true) || $uguali->contains(fn (Movimento $m) => $this->stessaRiga($m, $riga) || $tenuti->has($m->id.'|'.$riga->impronta()))) {
+            } elseif ($uguali->contains(fn (Movimento $m) => in_array($m->data->year, $anonimizzati, true)) || $uguali->contains(fn (Movimento $m) => $this->stessaRiga($m, $riga) || $tenuti->has($m->id.'|'.$riga->impronta()))) {
                 $risultato['presenti'][] = $riga;
             } else {
                 $risultato['conflitti'][] = ['riga' => $riga, 'movimento' => $uguali->first()];

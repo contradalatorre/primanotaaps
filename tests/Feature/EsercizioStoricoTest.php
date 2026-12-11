@@ -294,7 +294,8 @@ class EsercizioStoricoTest extends TestCase
     public function test_la_migrazione_nuova_riapplica_le_regole_e_si_puo_rilanciare(): void
     {
         $this->utenteCon('Consigliere', [], ['name' => 'Giulia Bianchi']);
-        $testi = ['ORD: ROSSI MARIO GRUPPO PICCOLI' => 'ORD: [nome] GRUPPO PICCOLI', 'ORD: ROSSI MARIO/BIANCHI LUCA' => 'ORD: [nome]/[nome]', 'ORD: ENEL ENERGIA BOLLETTA' => 'ORD: ENEL ENERGIA BOLLETTA'];
+        $testi = ['ORD: ROSSI MARIO GRUPPO PICCOLI' => 'ORD: [nome] GRUPPO PICCOLI', 'ORD: ROSSI MARIO/BIANCHI LUCA' => 'ORD: [nome]/[nome]', 'ORD: ENEL ENERGIA BOLLETTA' => 'ORD: ENEL ENERGIA BOLLETTA',
+            'ORD: EDIL MATERIALI SRL' => 'ORD: EDIL MATERIALI SRL', 'ORD: ACME PRODOTTI SRL' => 'ORD: ACME PRODOTTI SRL', 'BONIFICO DA CENTRO MERCI SPA' => 'BONIFICO DA CENTRO MERCI SPA'];
         foreach (array_keys($testi) as $i => $testo) {
             EsempioClassificazione::create([
                 'verso' => 'uscita', 'causale' => $testo, 'descrizione' => $testo, 'data' => '2025-03-0'.($i + 1),

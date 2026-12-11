@@ -139,6 +139,61 @@ class MascheratoreTest extends TestCase
         yield 'ORD.NR è un ordine' => ['ORD.NR.55 SALDO', 'ORD.NR.55 SALDO'];
         yield 'PER CONTO DI TERZI' => ['BONIFICO PER CONTO DI TERZI', 'BONIFICO PER CONTO DI TERZI'];
 
+        // TERZI è anche un cognome: si salva solo dopo «PER CONTO DI» (#94)
+        yield 'un cognome Terzi dopo E' => ['BONIFICO DA ROSSI MARIO E TERZI ANNA', 'BONIFICO DA [nome] E [nome]'];
+        yield 'un cognome Terzi subito dopo la formula' => ['ORD: TERZI MARIO', 'ORD: [nome]'];
+        yield 'un cognome Merenda dopo E' => ['ORD: ROSSI MARIO E MERENDA ANNA', 'ORD: [nome] E [nome]'];
+        yield 'PER CONTO DI TERZI dopo un nome' => ['ORD: ROSSI MARIO PER CONTO DI TERZI', 'ORD: [nome] PER CONTO DI TERZI'];
+        yield 'PER CONTO DI TERZI, poi una causale' => ['BONIFICO PER CONTO DI TERZI SALDO QUOTA', 'BONIFICO PER CONTO DI TERZI SALDO QUOTA'];
+
+        // dopo il punto e virgola, un nome di due parole e un’etichetta di una parola (#94)
+        yield 'due persone con il punto e virgola e CRO: in fondo' => ['ORD: ROSSI MARIO;BIANCHI LUCA CRO: 123', 'ORD: [nome];[nome] CRO: 123'];
+        yield 'due persone con il punto e virgola e TRN: in fondo' => ['ORD: ROSSI MARIO; NERI LUCA TRN: 77', 'ORD: [nome]; [nome] TRN: 77'];
+
+        // asd e ssd in fondo, e una parola di causale dentro il nome di un ente (#94)
+        yield 'ASD in fondo salva l’ente' => ['A FAVORE DI VIRTUS SIENA ASD', 'A FAVORE DI VIRTUS SIENA ASD'];
+        yield 'SSD in fondo salva l’ente' => ['BONIFICO DA POLISPORTIVA TORRE SSD', 'BONIFICO DA POLISPORTIVA TORRE SSD'];
+        yield 'una parola di causale dentro un ente con la sua forma' => ['ORD: AMICI DEL PALIO APS', 'ORD: AMICI DEL PALIO APS'];
+        yield 'soci dentro un ente con la sua forma' => ['BONIFICO DA AMICI DEI SOCI ODV', 'BONIFICO DA AMICI DEI SOCI ODV'];
+
+        // giro 1 di revisione (#94): una forma dell’ente in fondo non annulla PALIO, SOCI e ASSOCIATI dopo un nome di persona
+        yield 'un nome prima di PALIO APS' => ['ORD: ROSSI MARIO PALIO APS', 'ORD: [nome] PALIO APS'];
+        yield 'un nome prima di SOCI ASD' => ['ORD: ROSSI MARIO SOCI ASD', 'ORD: [nome] SOCI ASD'];
+        yield 'un nome prima di ASSOCIATI ODV' => ['BONIFICO DA ROSSI MARIO ASSOCIATI ODV', 'BONIFICO DA [nome] ASSOCIATI ODV'];
+        yield 'un cognome con De, poi PALIO APS' => ['ORD: DE LUCA ANNA PALIO APS', 'ORD: [nome] PALIO APS'];
+        yield 'un cognome con Di, poi SOCI ASD' => ['ORD: DI STEFANO MARIO SOCI ASD', 'ORD: [nome] SOCI ASD'];
+        yield 'rischio dichiarato: un nome davanti alla forma dell’ente' => ['BONIFICO DA ROSSI MARIO ASD', 'BONIFICO DA ROSSI MARIO ASD'];
+
+        // giro 1 di revisione (#94): un campo di tre parole dopo il punto e virgola è un’etichetta, salvo che finisca con CRO, TRN, RIF, ID
+        yield 'etichetta di tre parole che finisce con una causale, dopo un ente' => ['ORD: ACME SRL;TIPO DI PAGAMENTO: SEPA', 'ORD: ACME SRL;TIPO DI PAGAMENTO: SEPA'];
+        yield 'etichetta di tre parole che finisce con RIFERIMENTO, dopo un nome' => ['ORD: ROSSI MARIO; NUMERO DI RIFERIMENTO: 123', 'ORD: [nome]; NUMERO DI RIFERIMENTO: 123'];
+        yield 'nome e ID: dopo il punto e virgola' => ['ORD: ROSSI MARIO;BIANCHI LUCA ID: 9', 'ORD: [nome];[nome] ID: 9'];
+
+        // giro 1 di revisione (#94): dopo ORD. o MITT. senza spazio una causale in testa non nasconde il nome che segue
+        yield 'ORD.SOCIO e un nome' => ['ORD.SOCIO ROSSI MARIO', 'ORD.SOCIO [nome]'];
+        yield 'MITT.QUOTA e un nome' => ['MITT.QUOTA ROSSI MARIO', 'MITT.QUOTA [nome]'];
+        yield 'ORD.MATERIALE non è un nome' => ['ORD.MATERIALE EDILE', 'ORD.MATERIALE EDILE'];
+        yield 'ORD.MERCE non è un nome' => ['PAGAMENTO ORD.MERCE ACME', 'PAGAMENTO ORD.MERCE ACME'];
+
+        // giro 1 di revisione (#94): TERZI da solo, non seguito da un nome proprio, non è un nome
+        yield 'SOCI E TERZI' => ['BONIFICO DA SOCI E TERZI', 'BONIFICO DA SOCI E TERZI'];
+        yield 'un nome e TERZI' => ['ORD: ROSSI MARIO E TERZI', 'ORD: [nome] E TERZI'];
+        yield 'un nome e TERZI, poi una causale' => ['ORD: ROSSI MARIO E TERZI SALDO', 'ORD: [nome] E TERZI SALDO'];
+        yield 'E TERZI ANNA resta un nome' => ['ORD: ROSSI MARIO E TERZI ANNA', 'ORD: [nome] E [nome]'];
+
+        // giro 2 di revisione (#94): materiale, merci, prodotti... non chiudono il nome davanti a una forma societaria
+        yield 'EDIL MATERIALI SRL è un’azienda' => ['ORD: EDIL MATERIALI SRL', 'ORD: EDIL MATERIALI SRL'];
+        yield 'ACME PRODOTTI SRL è un’azienda' => ['ORD: ACME PRODOTTI SRL', 'ORD: ACME PRODOTTI SRL'];
+        yield 'CENTRO MERCI SPA è un’azienda' => ['BONIFICO DA CENTRO MERCI SPA', 'BONIFICO DA CENTRO MERCI SPA'];
+        yield 'ORD.PRODOTTI non è un nome' => ['ORD.PRODOTTI EDILI', 'ORD.PRODOTTI EDILI'];
+        yield 'ORD.ARTICOLI non è un nome' => ['ORD.ARTICOLI VARI', 'ORD.ARTICOLI VARI'];
+
+        // giro 2 di revisione (#94): un'etichetta di tre parole ha una particella in mezzo o comincia con una parola comune; altrimenti è un nome e la sua etichetta
+        yield 'NUMERO ORDINE ID: è un’etichetta' => ['ORD: ROSSI MARIO;NUMERO ORDINE ID: 7', 'ORD: [nome];NUMERO ORDINE ID: 7'];
+        yield 'due persone con il punto e virgola e CAUSALE: in fondo' => ['ORD: ROSSI MARIO;BIANCHI LUCA CAUSALE: QUOTA', 'ORD: [nome];[nome] CAUSALE: QUOTA'];
+        yield 'nome con particella e CRO: dopo il punto e virgola' => ['ORD: ROSSI MARIO;ROSSI DE LUCA CRO: 1', 'ORD: [nome];[nome] CRO: 1'];
+        yield 'etichetta con particella dopo un nome' => ['ORD: ROSSI MARIO;TIPO DI PAGAMENTO: SEPA', 'ORD: [nome];TIPO DI PAGAMENTO: SEPA'];
+
         // rischi dichiarati con uno shortcut nel mascheratore: restano in chiaro
         yield 'rischio dichiarato: una causale prima di una seconda persona' => ['ORD: ROSSI MARIO / QUOTA ROSSI ANNA', 'ORD: [nome] / QUOTA ROSSI ANNA'];
         yield 'rischio dichiarato: una parola di prestazione fuori elenco, prima di una ditta' => ['ORD: ROSSI MARIO IMPIANTO ACME SRL', 'ORD: ROSSI MARIO IMPIANTO ACME SRL'];
@@ -213,6 +268,38 @@ class MascheratoreTest extends TestCase
         $due = $m->maschera('ORD: ROSSI MARIO/BIANCHI LUCA, VERDI ANNA GRUPPO PICCOLI SOCIO CONTRADA');
         $this->assertSame('ORD: [nome]/[nome], [nome] GRUPPO PICCOLI SOCIO CONTRADA', $due);
         $this->assertSame($due, $m->maschera($due));
+    }
+
+    /** Un utente con un nome di molte parole non deve far scoppiare il pattern (#94): i token si cercano uno a uno, in qualunque ordine. */
+    public function test_un_nome_di_cinque_o_sei_parole_si_maschera_in_qualunque_ordine_e_non_lancia(): void
+    {
+        $m = new Mascheratore(['Maria Giovanna Antonietta Rossi Bianchi', 'Anna Maria Luisa Chiara Elena Neri']);
+
+        $this->assertSame('Pagato da [nome] per cena', $m->maschera('Pagato da Maria Giovanna Antonietta Rossi Bianchi per cena'));
+        $this->assertSame('Pagato da [nome]', $m->maschera('Pagato da BIANCHI ROSSI ANTONIETTA MARIA GIOVANNA'));
+        $this->assertSame('[nome] e [nome]', $m->maschera('neri elena chiara luisa maria anna e Bianchi Rossi Maria Antonietta Giovanna'));
+        $this->assertSame('Neri Elena Chiara Luisa Maria', $m->maschera('Neri Elena Chiara Luisa Maria'), 'manca un token: non è il nome');
+        $this->assertSame('Maria Giovanna Antonietta Rossi', $m->maschera('Maria Giovanna Antonietta Rossi'), 'manca un token: non è il nome');
+        $this->assertSame('Rossi', $m->maschera('Rossi'));
+        $this->assertSame('x [nome] y', $m->maschera('x Giovanna Maria Antonietta Bianchi Rossi y'));
+    }
+
+    /** Un testo con migliaia di parole del nome di seguito supera lo stack JIT di PCRE se la ripetizione non ha limiti: si maschera, non si perde (#94). */
+    public function test_migliaia_di_parole_del_nome_di_seguito_si_mascherano_e_non_si_omettono(): void
+    {
+        $m = new Mascheratore(['Mario Rossi']);
+
+        $this->assertSame(str_repeat('[nome] ', 60000).'saldo', $m->maschera(str_repeat('ROSSI MARIO ', 60000).'saldo'));
+    }
+
+    public function test_un_nome_con_token_ripetuti_o_un_nome_dentro_un_altro_si_maschera_per_intero(): void
+    {
+        $m = new Mascheratore(['Maria Rossi']);
+
+        $this->assertSame('[nome] Rossi', $m->maschera('Maria Rossi Rossi'));
+        $this->assertSame('Maria [nome]', $m->maschera('Maria Maria Rossi'));
+        $this->assertSame('[nome] [nome]', $m->maschera('Maria Rossi Rossi Maria'));
+        $this->assertSame('Maria Marianna Rossi', $m->maschera('Maria Marianna Rossi'));
     }
 
     public function test_un_nome_con_caratteri_speciali_nel_dizionario_non_rompe_la_ricerca(): void

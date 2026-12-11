@@ -4,19 +4,27 @@ namespace Tests\Feature;
 
 use App\Classificazione;
 use App\DatiPersonali\Anonimizzazione;
+use App\Esercizio\SchemaModelloD;
+use App\Import\Estratto;
+use App\Import\RigaEstratto;
 use App\Models\Conto;
 use App\Models\DatiEsercizio;
+use App\Models\DestinazioneAvanzo;
 use App\Models\ImportConflitto;
 use App\Models\ImportEstratto;
 use App\Models\Imputazione;
 use App\Models\Movimento;
 use App\Models\Nota;
+use App\Models\RigaFigurativa;
 use App\Models\Tipologia;
 use App\Models\User;
+use App\Models\VersioneEsercizio;
+use DateTimeImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Tests\FogliInventati;
 use Tests\TestCase;
 
 /**
@@ -25,7 +33,7 @@ use Tests\TestCase;
  */
 class EsercizioAnonimizzatoNonSiScriveTest extends TestCase
 {
-    use RefreshDatabase;
+    use FogliInventati, RefreshDatabase;
 
     private User $tesoriere;
 
@@ -87,10 +95,9 @@ class EsercizioAnonimizzatoNonSiScriveTest extends TestCase
     }
 
     /** Carica e conferma un estratto, anonimizza il 2026, lo ricarica e lo conferma: i nomi non devono rientrare in `import_conflitti`. */
-    private function ricaricaDopoAnonimizzazione(Conto $conto, string $fixture, string $nome): void
+    private function ricaricaDopoAnonimizzazione(Conto $conto, string $contenuto, string $nome, string $file = 'estratto.csv'): void
     {
-        $csv = file_get_contents(base_path("tests/fixtures/$fixture"));
-        $carica = fn () => $this->actingAs($this->tesoriere)->post("/conti/{$conto->id}/import", ['estratto' => UploadedFile::fake()->createWithContent('estratto.csv', $csv)])->assertSessionHasNoErrors();
+        $carica = fn () => $this->actingAs($this->tesoriere)->post("/conti/{$conto->id}/import", ['estratto' => UploadedFile::fake()->createWithContent($file, $contenuto)])->assertSessionHasNoErrors();
         $carica();
         $this->post('/import/'.ImportEstratto::latest('id')->firstOrFail()->id.'/conferma')->assertSessionHasNoErrors();
         $this->travelTo('2037-02-10 10:00');
@@ -108,15 +115,35 @@ class EsercizioAnonimizzatoNonSiScriveTest extends TestCase
     {
         $banca = Conto::factory()->create(['tipo' => 'banca', 'nome' => 'Conto corrente', 'formato_import' => 'credit_agricole_csv', 'riga_modello_d' => 'depositi', 'aperto_il' => '2026-01-01', 'saldo_iniziale' => 120000]);
 
-        $this->ricaricaDopoAnonimizzazione($banca, 'credit-agricole/aprile-2026.csv', 'MARIO');
+        $this->ricaricaDopoAnonimizzazione($banca, file_get_contents(base_path('tests/fixtures/credit-agricole/aprile-2026.csv')), 'MARIO');
     }
 
     public function test_vale_anche_per_paypal(): void
     {
         $paypal = Conto::factory()->create(['tipo' => 'paypal', 'nome' => 'PayPal', 'formato_import' => 'paypal_csv', 'riga_modello_d' => 'depositi', 'aperto_il' => '2026-01-01', 'saldo_iniziale' => 5000]);
-        $this->utenteCon('Consigliere', [], ['name' => 'Donatrice Finta']); // il dizionario del mascheratore sono gli utenti
 
-        $this->ricaricaDopoAnonimizzazione($paypal, 'paypal/marzo-2026.csv', 'Donatrice');
+        $this->ricaricaDopoAnonimizzazione($paypal, file_get_contents(base_path('tests/fixtures/paypal/marzo-2026.csv')), 'Donatrice');
+    }
+
+    public function test_vale_anche_per_satispay(): void
+    {
+        $satispay = Conto::factory()->create(['tipo' => 'satispay', 'nome' => 'Satispay', 'formato_import' => 'satispay_csv', 'riga_modello_d' => 'depositi', 'aperto_il' => '2026-01-01', 'saldo_iniziale' => 1000]);
+        $this->utenteCon('Consigliere', [], ['name' => 'Donatrice Finta']); // il dizionario del mascheratore sono gli utenti
+        $csv = str_replace('Banchetto di prova', 'Bonifico da Donatrice Finta', file_get_contents(base_path('tests/fixtures/satispay/transazioni-maggio-2026.csv')));
+
+        $this->ricaricaDopoAnonimizzazione($satispay, $csv, 'Donatrice');
+    }
+
+    public function test_vale_anche_per_il_foglio_cassa(): void
+    {
+        $cassa = Conto::factory()->create(['tipo' => 'cassa', 'nome' => 'Cassa del foglio', 'formato_import' => 'foglio_cassa', 'aperto_il' => '2026-01-01', 'saldo_iniziale' => 50000]);
+        $this->utenteCon('Consigliere', [], ['name' => 'Donatrice Finta']); // il dizionario del mascheratore sono gli utenti
+        $foglio = self::xlsx(['Mappatura' => [['x']], 'Cassa' => [
+            ['Cassa 2026'], ['Data', 'Nuova causale', 'Descrizione', 'Rif. documento', 'Entrate', 'Uscite', 'Saldo'], [null, null, 'Saldo iniziale', null, null, null, 500],
+            [new DateTimeImmutable('2026-01-10'), 'Causale mai vista', 'Rimborso a Donatrice Finta', 'F1', null, 80.5, 419.5], ['Totale', null, null, null, 0, 80.5],
+        ]]);
+
+        $this->ricaricaDopoAnonimizzazione($cassa, $foglio, 'Donatrice', 'cassa.xlsx');
     }
 
     public function test_una_nota_non_si_scrive_ne_si_corregge_su_un_esercizio_anonimizzato(): void
@@ -130,6 +157,47 @@ class EsercizioAnonimizzatoNonSiScriveTest extends TestCase
         $this->put("/note/{$nota->id}", ['testo' => 'Pagato da Giulia Bianchi'])->assertSessionHasErrors('testo');
 
         $this->assertSame(['Prima'], Nota::pluck('testo')->all());
+    }
+
+    public function test_i_dati_dell_esercizio_l_annotazione_e_la_riapertura_non_si_scrivono_su_un_esercizio_anonimizzato(): void
+    {
+        $this->movimento();
+        $this->anonimizza();
+        DB::table('dati_esercizio')->where('esercizio', 2026)->update(['stato' => 'approvato', 'versione' => 1]);
+        VersioneEsercizio::create(['esercizio' => 2026, 'numero' => 1, 'approvata_il' => '2027-01-10', 'criterio_secondarieta' => 'A', 'esito_secondarieta' => 'rispettato', 'stato_2bis' => 'pareggio', 'istantanea' => []]);
+        $figurativa = RigaFigurativa::create(['esercizio' => 2026, 'tipo' => 'provento', 'area' => 'B', 'descrizione' => 'Ore di volontariato', 'importo' => 1000]);
+        $destinazione = DestinazioneAvanzo::create(['esercizio' => 2026, 'descrizione' => 'Fondo', 'importo' => 1000]);
+        $this->actingAs($this->tesoriere);
+        $areaFigurativa = array_key_first(SchemaModelloD::figurativi());
+
+        $this->put('/esercizi/2026/dati', ['criterio_riparto' => 'costi_diretti', 'dipendenti_medi' => '3'])->assertSessionHasErrors('stato');
+        $this->post('/esercizi/2026/dati/figurativi', ['tipo' => 'provento', 'area' => $areaFigurativa, 'descrizione' => 'Giulia Bianchi', 'importo' => '10,00'])->assertSessionHasErrors('stato');
+        $this->delete("/esercizi/2026/dati/figurativi/{$figurativa->id}")->assertSessionHasErrors('stato');
+        $this->post('/esercizi/2026/dati/destinazione', ['descrizione' => 'Giulia Bianchi', 'importo' => '10,00'])->assertSessionHasErrors('stato');
+        $this->delete("/esercizi/2026/dati/destinazione/{$destinazione->id}")->assertSessionHasErrors('stato');
+        $this->put('/esercizi/2026/test/annotazione', ['testo' => 'Lo ha chiesto Giulia Bianchi'])->assertSessionHasErrors('stato');
+        $amministratore = $this->utenteCon('Amministratore');
+        $this->actingAs($amministratore)->withSession(['auth.password_confirmed_at' => now()->unix()])->post('/esercizi/2026/riapertura', ['motivazione' => 'Lo ha chiesto Giulia Bianchi'])->assertSessionHasErrors('stato');
+
+        $dati = DatiEsercizio::per(2026);
+        $this->assertSame(['ricavi', 'approvato', null], [$dati->criterio_riparto, $dati->stato, $dati->annotazione_in_calce]);
+        $this->assertSame([1, 1], [RigaFigurativa::count(), DestinazioneAvanzo::count()]);
+        $this->assertNull(VersioneEsercizio::where('esercizio', 2026)->value('motivazione_riapertura'));
+    }
+
+    public function test_una_riga_con_lo_stesso_codice_ma_di_un_altro_anno_si_giudica_dall_anno_del_movimento_gia_presente(): void
+    {
+        $paypal = Conto::factory()->create(['tipo' => 'paypal', 'nome' => 'PayPal', 'formato_import' => 'paypal_csv', 'riga_modello_d' => 'depositi', 'aperto_il' => '2026-01-01', 'saldo_iniziale' => 0]);
+        $presente = Movimento::factory()->create(['conto_id' => $paypal->id, 'verso' => 'entrata', 'importo' => 2000, 'data' => '2026-12-31', 'chiave' => 'COD123', 'descrizione' => '[controparte PayPal]']);
+        $this->anonimizza(2026);
+        // il file porta la stessa transazione con la data del giorno dopo (fuso orario): è l'anno del movimento a dire che è anonimizzato
+        $riga = new RigaEstratto('2027-01-01', null, 'Pagamento ricevuto', 'Donatrice Finta', 2000, null, 'COD123');
+
+        $esito = $paypal->classifica(new Estratto([$riga], null, null));
+
+        $this->assertSame([0, 1, 0], [count($esito['nuove']), count($esito['presenti']), count($esito['conflitti'])]);
+        $this->assertSame(0, ImportConflitto::count());
+        $this->assertSame($presente->id, Movimento::where('chiave', 'COD123')->sole()->id);
     }
 
     public function test_un_esercizio_non_anonimizzato_si_scrive_come_prima(): void
