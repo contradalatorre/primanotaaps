@@ -144,6 +144,8 @@ final class Passaggi
     public static function prendiInCarico(User $da, Passaggio $passaggio): Passaggio
     {
         $passaggio = self::sottoBlocco($da, $passaggio, function (Passaggio $passaggio) use ($da) {
+            // Gli Amministratori si bloccano prima della prima lettura semplice (REPEATABLE READ): la guardia sull'ultimo di `applicaEsito` conta su una fotografia presa dopo.
+            User::bloccaAmministratori();
             abort_unless(self::parte($da, $passaggio->nuovo_id), 403);
             if ($passaggio->stato !== 'consegnato') {
                 throw self::rifiuta('stato', $passaggio->stato === 'avviato' ? 'L’uscente non ha ancora firmato la consegna.' : 'Il passaggio è '.$passaggio->etichettaStato().': la presa in carico si firma una volta sola, dopo la consegna.');

@@ -21,7 +21,7 @@ final class Tesoreria
     public static function puoLeggere(User $utente, ?Passaggio $passaggio = null): bool
     {
         return $utente->puo(Permesso::VedereRegistroModifiche) || $utente->puo(Permesso::VedereStoriaMovimento) || $utente->puo(Permesso::GestirePassaggioConsegne)
-            || ($passaggio?->inCorso() && in_array($utente->id, [$passaggio->uscente_id, $passaggio->nuovo_id], true)); // le parti leggono la loro pagina qualunque ruolo abbiano, ma solo finché il passaggio è in corso: dopo vale il permesso di tutti
+            || ($passaggio?->inCorso() && (Passaggi::parte($utente, $passaggio->uscente_id) || Passaggi::parte($utente, $passaggio->nuovo_id))); // le parti leggono la loro pagina qualunque ruolo abbiano, ma solo finché il passaggio è in corso e hanno `Vedere` (una revoca vale, come per `Passaggi::parte`): dopo vale il permesso di tutti
     }
 
     /** Chi può essere tesoriere in carica: una persona dell'associazione che entra con il suo account, non un esterno né l'account di emergenza. */

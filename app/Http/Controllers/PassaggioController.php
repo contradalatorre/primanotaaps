@@ -8,6 +8,7 @@ use App\Consegne\Passaggi;
 use App\Consegne\Tesoreria;
 use App\Models\Passaggio;
 use App\Models\PassaggioRiserva;
+use App\Models\RegistroAccesso;
 use App\Models\TesoriereInCarica;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -165,6 +166,7 @@ class PassaggioController extends Controller
     public function istantanea(Request $request, Passaggio $passaggio)
     {
         abort_unless($passaggio->stato === 'preso_in_carico' && Tesoreria::puoLeggere($request->user(), $passaggio), 404);
+        RegistroAccesso::registra('esportazione_passaggio_pdf', $request, $request->user()); // contiene chi ha accesso: come ogni esportazione (glossario)
 
         return response(Avvisi::pdf($passaggio), 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'attachment; filename="'.Avvisi::nomeFile($passaggio).'"']);
     }

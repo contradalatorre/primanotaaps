@@ -62,6 +62,14 @@ Il backup è uno zip con `database.sql` (per ricostruire il database senza `mysq
 
 Per ricostruire: si scompatta lo zip e si carica `database.sql` in un database vuoto (phpMyAdmin o `mysql nome_database < database.sql`).
 
+## Suggerimenti AI dopo un import (#66)
+
+L’automatismo (spento di serie) chiama l’AI dopo che la risposta dell’import è già partita, dentro `terminating`. Le chiamate durano fino a 90 secondi l’una, e un import con molti movimenti ne fa più di una in fila. Da verificare su Aruba prima di accendere l’automatismo:
+
+- `terminating` libera il browser solo con FastCGI (`fastcgi_finish_request`, o `litespeed_finish_request` su LiteSpeed): con PHP come modulo di Apache, o con un altro SAPI, la risposta resta aperta finché le chiamate non finiscono, e chi importa aspetta l’AI.
+- Il limite di tempo di PHP (`max_execution_time`) vale anche dopo la risposta: se Aruba lo tiene basso la callback si interrompe a metà. Resta valido ciò che è già salvato (ogni proposta si scrive da sola), una prenotazione di spesa ferma da più di 10 minuti conta come spesa, e i movimenti senza proposta si rifanno a mano con «Chiedi suggerimenti».
+- Prova: su un import di qualche decina di movimenti, con l’automatismo acceso, la pagina deve aprirsi subito e le proposte arrivare dopo; poi si guarda lo stato del sistema per eventuali errori `ai`.
+
 ## Prove a secco
 
 Il workflow non si lancia a mano. Si prova in locale con Docker: `sh scripts/prova-scrivi-env.sh` per il `.env`, e `docker compose up -d --wait web` seguito da `sh scripts/controlla-pubblicazione.sh http://localhost:8080/contabilita` per il controllo di raggiungibilità.

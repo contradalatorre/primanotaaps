@@ -10,12 +10,14 @@ use App\Models\Conto;
 use App\Models\Errore;
 use App\Models\Passaggio;
 use App\Models\PassaggioRiserva;
+use App\Models\RegistroAccesso;
 use App\Models\Ruolo;
 use App\Models\TesoriereInCarica;
 use App\Models\User;
 use App\Permesso;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Tests\ConDriveFinto;
@@ -136,6 +138,19 @@ class PassaggioPresaInCaricoTest extends TestCase
             ->assertDownload('passaggio-di-consegne-2027-03-01.pdf');
     }
 
+    /** #95: il PDF dell'istantanea contiene l'elenco di chi ha accesso: scaricarlo è un'esportazione e va nel registro degli accessi. */
+    public function test_lo_scaricamento_del_pdf_dell_istantanea_va_nel_registro_degli_accessi(): void
+    {
+        $this->esito();
+        $this->firma($this->nuovo, 'passaggio.presa');
+        $this->assertSame(0, RegistroAccesso::where('evento', 'esportazione_passaggio_pdf')->count());
+
+        $this->actingAs($this->admin)->get(route('passaggio.istantanea', $this->passaggio))->assertOk();
+        $this->actingAs(User::factory()->create())->get(route('passaggio.istantanea', $this->passaggio))->assertNotFound(); // negato: non si registra
+
+        $this->assertSame([$this->admin->id], RegistroAccesso::where('evento', 'esportazione_passaggio_pdf')->pluck('user_id')->all());
+    }
+
     public function test_se_il_drive_non_risponde_la_presa_in_carico_resta_valida_l_errore_e_nello_stato_del_sistema_e_si_riprova(): void
     {
         $this->fingiDrive(['www.googleapis.com/upload/drive/v3/files*' => Http::response('', 503)]);
@@ -220,6 +235,24 @@ class PassaggioPresaInCaricoTest extends TestCase
         $this->assertSame('consegnato', $this->passaggio->fresh()->stato);
         $this->assertSame($this->uscente->id, TesoriereInCarica::attuale()->user_id);
         $this->assertNull($this->passaggio->fresh()->istantanea);
+    }
+
+    /** #95: su MySQL (REPEATABLE READ) la prima lettura semplice fotografa la transazione: gli Amministratori si bloccano prima, o la guardia sull'ultimo conta su una fotografia vecchia. */
+    public function test_la_presa_in_carico_blocca_gli_amministratori_prima_della_prima_lettura_semplice(): void
+    {
+        $this->esito();
+        DB::enableQueryLog();
+
+        $this->firma($this->nuovo, 'passaggio.presa')->assertSessionHasNoErrors();
+
+        $sql = collect(DB::getQueryLog())->pluck('query');
+        $bloccoPassaggio = $sql->search(fn (string $s) => str_contains($s, 'from `passaggi_consegne`') && str_contains($s, 'for update'));
+        $bloccoAmministratori = $sql->search(fn (string $s) => str_starts_with($s, 'select * from `assegnazioni`') && str_contains($s, 'for update'));
+        $primaLettura = $sql->search(fn (string $s, int $i) => $i > $bloccoPassaggio && str_starts_with($s, 'select') && ! str_contains($s, 'for update'));
+
+        $this->assertNotFalse($bloccoPassaggio);
+        $this->assertNotFalse($bloccoAmministratori);
+        $this->assertGreaterThan($bloccoAmministratori, $primaLettura, 'La fotografia non può essere presa prima del blocco degli Amministratori');
     }
 
     public function test_riserve_del_nuovo_aperte_finche_non_le_scioglie_con_data_e_nota(): void

@@ -135,7 +135,7 @@ TESTO;
     {
         abort_unless(Classificazione::conPermessiRiletti($utente)->puo(Permesso::ChiedereSuggerimentiAi), 403);
         // Un blocco per esercizio: due clic insieme non rifanno le stesse chiamate (e la spesa). Dura al più quanto la chiamata, se il processo muore a metà.
-        $blocco = Cache::lock("suggerimenti-ai:test-$anno", 15 * 60);
+        $blocco = Cache::lock(SuggerimentiAi::chiave("test-$anno"), 15 * 60);
         if (! $blocco->get()) {
             return ['nota' => null, 'errore' => "Un parere sui test dell'esercizio $anno è già in corso: aspetta che finisca e ricarica la pagina."];
         }
